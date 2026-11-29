@@ -1,915 +1,483 @@
-
-import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.0/firebase-app.js";
-
-import {
-  getAuth,
-  createUserWithEmailAndPassword,
-  signInWithEmailAndPassword,
-  signOut,
-  onAuthStateChanged,
-  getIdToken
-} from "https://www.gstatic.com/firebasejs/11.6.0/firebase-auth.js";
-
-import {
-  getDatabase,
-  ref,
-  onValue
-} from "https://www.gstatic.com/firebasejs/11.6.0/firebase-database.js";
-
-import {
-  getFunctions,
-  httpsCallable
-} from "https://www.gstatic.com/firebasejs/11.6.0/firebase-functions.js";
-
-// ========================================
-// 1. FIREBASE CONFIGURATION
-// ========================================
-// Replace these example values with your Firebase web app settings.
-
-
-const firebaseConfig = {
-  apiKey: "AIzaSyBQ1_dCjTHHHl1LJw-Bazisa-hdBmS6o3I",
-  authDomain: "ringy-ec498.firebaseapp.com",
-  databaseURL: "https://ringy-ec498-default-rtdb.firebaseio.com",
-  projectId: "ringy-ec498",
-  storageBucket: "ringy-ec498.firebasestorage.app",
-  messagingSenderId: "827562772543",
-  appId: "1:827562772543:web:81a755cdbd53a4e534908a"
-};
-
-
-const app = initializeApp(firebaseConfig);
-const auth = getAuth(app);
-const db = getDatabase(app);
-const functions = getFunctions(app);
-
-// Firebase backend functions
-const setupMaster = httpsCallable(functions, "setupMaster");
-const createPin = httpsCallable(functions, "createPin");
-const verifyPin = httpsCallable(functions, "verifyPin");
-const setArmed = httpsCallable(functions, "setArmed");
-const triggerAlarm = httpsCallable(functions, "triggerAlarm");
-const reportSensor = httpsCallable(functions, "reportSensor");
-const logEvent = httpsCallable(functions, "logEvent");
-
-// ========================================
-// 2. PAGE ELEMENTS
-// ========================================
+// Ringy - browser-only learning/demo dashboard.
+// No Firebase, accounts, cloud database, remote camera feed, or audio recording.
 
 const $ = id => document.getElementById(id);
+const STORAGE_KEY = "ringy_local_demo_v1";
 
-const loginPanel = $("loginPanel");
-const dashboard = $("dashboard");
-const loginMessage = $("loginMessage");
-const connectionStatus = $("connectionStatus");
-
-const securityStatus = $("securityStatus");
-const statusDescription = $("statusDescription");
-const statusOrb = $("statusOrb");
-
-const cameraPreview = $("cameraPreview");
-const cameraStatus = $("cameraStatus");// Camera selector
-const cameraSelect = document.createElement("select");
-cameraSelect.id = "cameraSelect";
-cameraSelect.style.cssText =
-  "width:100%;padding:12px;margin:10px 0;background:#202638;color:white;border:1px solid #718aff;border-radius:8px;";
-
-const cameraLabel = document.createElement("label");
-cameraLabel.textContent = "Choose camera";
-cameraLabel.style.display = "block";
-
-cameraLabel.appendChild(cameraSelect);
-
-cameraPreview.parentElement.insertBefore(
-  cameraLabel,
-  cameraPreview
-);
-
-let selectedCameraId = "";
-
-const microphoneStatus = $("microphoneStatus");
-const motionStatus = $("motionStatus");
-const deviceStatus = $("deviceStatus");
-
-const entryOverlay = $("entryOverlay");
-const countdownDisplay = $("countdownDisplay");
-const entryPin = $("entryPin");
-const entryMessage = $("entryMessage");
-
+let data = loadData();
 let cameraStream = null;
 let motionTimer = null;
 let countdownTimer = null;
-let countdownRemaining = 30;
-
+let alarmContext = null;
+let alarmOscillator = null;
 let armed = false;
-let motionActive = false;
 let previousFrame = null;
+let motionActive = false;
 let lastMotionTime = 0;
-let alarmActive = false;
 
-// ========================================
-// 3. GENERAL HELPERS
-// ========================================
+const loginPanel = $("loginPanel");
+const dashboard = $("dashboard");
+const cameraPreview = $("cameraPreview");
 
-function showMessage(element, message, isError = false) {
-  if (!element) return;
-
-  element.textContent = message;
-  element.style.color = isError ? "#ff8585" : "#9db1ff";
-}
-
-function showDashboard(user) {
-  loginPanel.hidden = !!user;
-  dashboard.hidden = !user;
-}
-
-function friendlyError(error) {
-  const code = error?.code || "";
-
-  const messages = {
-    "auth/email-already-in-use": "That email already has an account.",
-    "auth/invalid-email": "Enter a valid email address.",
-    "auth/weak-password": "Choose a stronger password.",
-    "auth/invalid-credential": "Email or password is incorrect.",
-    "permission-denied": "You do not have permission to do that."
-  };
-
-  return messages[code] || error?.message || "Something went wrong.";
-}
-
-async function recordEvent(eventName) {
+function loadData() {
   try {
-    await logEvent({ event: eventName });
+    const saved = JSON.parse(localStorage.getItem(STORAGE_KEY) || "null");
+    if (saved && saved.version === 1) {
+      return {
+        version: 1,
+        masterHash: saved.masterHash || "",
+        masterSalt: saved.masterSalt || "",
+        pins: Array.isArray(saved.pins) ? saved.pins : [],
+        activity: Array.isArray(saved.activity) ? saved.activity : []
+      };
+    }
   } catch (error) {
-    console.error("Activity log error:", error);
+    console.warn("Could not read Ringy browser data:", error);
+  }
+  return { version: 1, masterHash: "", masterSalt: "", pins: [], activity: [] };
+}
+
+function saveData() {
+  try {
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(data));
+  } catch (error) {
+    console.error(error);
+    alert("Ringy could not save data in this browser. Check browser storage settings.");
   }
 }
 
-async function updateSensorStatus(sensor, available) {
-  try {
-    await reportSensor({
-      sensor,
-      available
-    });
-  } catch (error) {
-    console.error("Sensor report error:", error);
-  }
+function message(element, text, error = false) {
+  element.textContent = text;
+  element.style.color = error ? "#ff8585" : "#9db1ff";
 }
 
-// ========================================
-// 4. SIGN UP AND SIGN IN
-// ========================================
+function randomSalt() {
+  const bytes = new Uint8Array(16);
+  crypto.getRandomValues(bytes);
+  return Array.from(bytes, b => b.toString(16).padStart(2, "0")).join("");
+}
 
-$("signupButton").addEventListener("click", async () => {
-  const email = $("email").value.trim();
-  const password = $("password").value;
+async function hashPin(pin, salt) {
+  const bytes = new TextEncoder().encode(salt + ":" + pin);
+  const digest = await crypto.subtle.digest("SHA-256", bytes);
+  return Array.from(new Uint8Array(digest), b => b.toString(16).padStart(2, "0")).join("");
+}
 
-  if (!email || !password) {
-    showMessage(loginMessage, "Enter an email and password.", true);
+function validPin(pin) {
+  return /^\d{4,12}$/.test(pin);
+}
+
+function showDashboard(show) {
+  loginPanel.hidden = show;
+  dashboard.hidden = !show;
+  $("connectionStatus").textContent = show ? "Local browser mode" : "Locked";
+}
+
+function logEvent(event) {
+  data.activity.unshift({ event, timestamp: Date.now() });
+  data.activity = data.activity.slice(0, 60);
+  saveData();
+  renderActivity();
+}
+
+function renderActivity() {
+  const container = $("activityLog");
+  container.replaceChildren();
+  if (!data.activity.length) {
+    container.textContent = "No activity yet.";
     return;
   }
-
-  try {
-    showMessage(loginMessage, "Creating your account...");
-
-    const result = await createUserWithEmailAndPassword(
-      auth,
-      email,
-      password
-    );
-
-    const masterPin = prompt(
-      "Create your Ringy master PIN. Keep it private."
-    );
-
-    if (!masterPin || !/^\d{4,12}$/.test(masterPin)) {
-      showMessage(
-        loginMessage,
-        "Account created, but a valid master PIN is still needed. Sign in and finish setup with an administrator.",
-        true
-      );
-      return;
-    }
-
-    await setupMaster({ pin: masterPin });
-
-    await getIdToken(result.user, true);
-
-    showMessage(loginMessage, "Account and master PIN created.");
-
-  } catch (error) {
-    showMessage(loginMessage, friendlyError(error), true);
-  }
-});
-
-// SIGN IN
-const loginButton = $("loginButton");
-
-loginButton.addEventListener("click", async () => {
-  const email = $("email").value.trim();
-  const password = $("password").value;
-
-  if (!email || !password) {
-    showMessage(loginMessage, "Enter your email and password.", true);
-    return;
-  }
-
-  loginButton.disabled = true;
-  loginButton.textContent = "Signing in...";
-
-  try {
-    showMessage(loginMessage, "Connecting to Ringy...");
-
-    const result = await signInWithEmailAndPassword(
-      auth,
-      email,
-      password
-    );
-
-    showMessage(loginMessage, "Signed in successfully!");
-
-    console.log("Ringy login successful:", result.user.uid);
-
-  } catch (error) {
-    console.error("Ringy sign-in error:", error);
-
-    showMessage(
-      loginMessage,
-      `${error.code || "Error"}: ${error.message}`,
-      true
-    );
-
-  } finally {
-    loginButton.disabled = false;
-    loginButton.textContent = "Sign In";
-  }
-});
-$("logoutButton").addEventListener("click", async () => {
-  stopCamera();
-  stopCountdown();
-  stopAlarm();
-
-  await signOut(auth);
-});
-
-// ========================================
-// 5. LOGIN STATE
-// ========================================
-
-onAuthStateChanged(auth, async user => {
-  showDashboard(user);
-
-  if (user) {
-    connectionStatus.textContent = "Connected";
-    deviceStatus.textContent = "Browser connected";
-
-    listenToSystem();
-    listenToActivity();
-
-    try {
-      await getIdToken(user, true);
-    } catch (error) {
-      console.error(error);
-    }
-
-  } else {
-    connectionStatus.textContent = "Signed out";
-    stopCamera();
-    stopCountdown();
-    stopAlarm();
-  }
-});
-
-// ========================================
-// 6. SYSTEM STATUS
-// ========================================
-
-function listenToSystem() {
-  onValue(ref(db, "system/state"), snapshot => {
-    const state = snapshot.val();
-
-    if (!state) return;
-
-    armed = state.armed === true;
-
-    securityStatus.textContent = armed ? "Armed" : "Disarmed";
-
-    statusDescription.textContent = armed
-      ? "Ringy is monitoring this device."
-      : "Your security system is not armed.";
-
-    statusOrb.textContent = armed ? "✓" : "R";
-
-    statusOrb.style.borderColor = armed
-      ? "#40d99a"
-      : "#718aff";
+  data.activity.forEach(entry => {
+    const item = document.createElement("div");
+    item.className = "log-entry";
+    item.textContent = new Date(entry.timestamp).toLocaleString() + " — " + entry.event;
+    container.appendChild(item);
   });
 }
 
-// ========================================
-// 7. ARM AND DISARM
-// ========================================
-
-$("armButton").addEventListener("click", async () => {
-  if (!cameraStream) {
-    alert("Start the camera before arming Ringy.");
+function renderPins() {
+  const list = $("pinList");
+  list.replaceChildren();
+  if (!data.pins.length) {
+    list.textContent = "No access PINs created.";
     return;
   }
+  data.pins.forEach(pin => {
+    const row = document.createElement("div");
+    row.className = "log-entry";
+    const label = document.createElement("span");
+    label.textContent = pin.type + " PIN · " + (pin.active ? "Active" : "Inactive");
+    const remove = document.createElement("button");
+    remove.className = "secondary small";
+    remove.textContent = "Delete";
+    remove.addEventListener("click", () => {
+      data.pins = data.pins.filter(item => item.id !== pin.id);
+      saveData();
+      renderPins();
+      logEvent("Access PIN deleted");
+    });
+    row.append(label, remove);
+    list.appendChild(row);
+  });
+}
 
-  try {
-    await setArmed({ armed: true });
-    await recordEvent("System armed");
-    motionStatus.textContent = "Monitoring for motion";
-  } catch (error) {
-    console.error("ARM ERROR:", error);
-
-alert(
-  "Could not arm Ringy.\n\n" +
-  "Error code: " + (error.code || "unknown") +
-  "\nMessage: " + (error.message || "No details")
-);
-  }
-});
-
-$("disarmButton").addEventListener("click", async () => {
-  const confirmed = confirm("Disarm Ringy?");
-
-  if (!confirmed) return;
-
-  try {
-    await setArmed({ armed: false });
-    await recordEvent("System disarmed");
-
+function setArmed(value) {
+  armed = value;
+  $("securityStatus").textContent = armed ? "Demo running" : "Disarmed";
+  $("statusDescription").textContent = armed
+    ? "Local demo is active while this page stays open."
+    : "Local demo monitoring is off.";
+  $("statusOrb").textContent = armed ? "✓" : "R";
+  $("statusOrb").style.borderColor = armed ? "#40d99a" : "#718aff";
+  if (!armed) {
     stopCountdown();
     stopAlarm();
-
-    motionStatus.textContent = "Motion detection paused";
-
-  } catch (error) {
-    console.error("ARM ERROR:", error);
-
-alert(
-  "Could not arm Ringy.\n\n" +
-  "Error code: " + (error.code || "unknown") +
-  "\nMessage: " + (error.message || "No details")
-);
-  }
-});
-
-// ========================================
-// 8. CAMERA
-// ========================================
-
-$("startCameraButton").addEventListener("click", startCamera);
-$("stopCameraButton").addEventListener("click", stopCamera);
-async function loadCameras() {
-  try {
-    // Ask for permission so browsers can show camera names.
-    const permissionStream =
-      await navigator.mediaDevices.getUserMedia({
-        video: true,
-        audio: false
-      });
-
-    permissionStream.getTracks().forEach(track => track.stop());
-
-    const devices =
-      await navigator.mediaDevices.enumerateDevices();
-
-    const cameras = devices.filter(
-      device => device.kind === "videoinput"
-    );
-
-    cameraSelect.innerHTML = "";
-
-    cameras.forEach((camera, index) => {
-      const option = document.createElement("option");
-
-      option.value = camera.deviceId;
-      option.textContent =
-        camera.label || `Camera ${index + 1}`;
-
-      cameraSelect.appendChild(option);
-    });
-
-    if (selectedCameraId &&
-        cameras.some(camera => camera.deviceId === selectedCameraId)) {
-      cameraSelect.value = selectedCameraId;
-    }
-
-    selectedCameraId = cameraSelect.value;
-
-    cameraStatus.textContent =
-      cameras.length + " camera(s) found";
-
-  } catch (error) {
-    cameraStatus.textContent =
-      "Could not list cameras: " + error.message;
+    motionActive = false;
+    $("motionStatus").textContent = cameraStream ? "Camera ready; demo paused" : "Waiting for camera";
   }
 }
 
-cameraSelect.addEventListener("change", async () => {
-  selectedCameraId = cameraSelect.value;
-
-  if (cameraStream) {
-    stopCamera();
-    await startCamera();
+$("loginButton").addEventListener("click", async () => {
+  const pin = $("masterPin").value.trim();
+  if (!validPin(pin)) {
+    message($("loginMessage"), "Master PIN must be 4–12 digits.", true);
+    return;
+  }
+  const button = $("loginButton");
+  button.disabled = true;
+  try {
+    if (!data.masterHash) {
+      data.masterSalt = randomSalt();
+      data.masterHash = await hashPin(pin, data.masterSalt);
+      saveData();
+      $("masterPin").value = "";
+      showDashboard(true);
+      message($("loginMessage"), "Master PIN created.");
+      logEvent("Local demo initialized");
+    } else {
+      const candidate = await hashPin(pin, data.masterSalt);
+      if (candidate !== data.masterHash) {
+        message($("loginMessage"), "Incorrect master PIN.", true);
+        return;
+      }
+      $("masterPin").value = "";
+      showDashboard(true);
+      logEvent("Dashboard unlocked");
+    }
+    renderPins();
+    renderActivity();
+    updateLoginText();
+  } catch (error) {
+    console.error(error);
+    message($("loginMessage"), "Could not unlock Ringy in this browser.", true);
+  } finally {
+    button.disabled = false;
   }
 });
 
-navigator.mediaDevices?.addEventListener?.(
-  "devicechange",
-  loadCameras
-);
+function updateLoginText() {
+  $("loginTitle").textContent = data.masterHash ? "Welcome back" : "Welcome to Ringy";
+  $("loginDescription").textContent = data.masterHash
+    ? "Enter your master PIN to unlock this browser."
+    : "Create a master PIN to set up this browser.";
+  $("loginButton").textContent = data.masterHash ? "Unlock Ringy" : "Set master PIN";
+}
+
+$("logoutButton").addEventListener("click", () => {
+  stopCamera();
+  setArmed(false);
+  showDashboard(false);
+  $("masterPin").value = "";
+  updateLoginText();
+});
+
+$("armButton").addEventListener("click", () => {
+  if (!cameraStream) {
+    alert("Start the local camera preview first. This is only a browser demo.");
+    return;
+  }
+  setArmed(true);
+  logEvent("Demo started");
+  $("motionStatus").textContent = "Demo active on this page";
+});
+
+$("disarmButton").addEventListener("click", () => {
+  setArmed(false);
+  logEvent("Demo stopped");
+});
+
 async function startCamera() {
+  if (!navigator.mediaDevices?.getUserMedia) {
+    $("cameraStatus").textContent = "Camera access is not available. Use the HTTPS GitHub Pages address.";
+    return;
+  }
   try {
-    if (!navigator.mediaDevices?.getUserMedia) {
-      throw new Error(
-        "Camera access requires a supported secure browser page."
-      );
-    }
-
-    cameraStatus.textContent = "Finding cameras...";
-
-    await loadCameras();
-
-    if (!selectedCameraId) {
-      throw new Error("No camera was found.");
-    }
-
-    cameraStatus.textContent = "Starting selected camera...";
-
-    cameraStream = await navigator.mediaDevices.getUserMedia({
-      video: {
-        deviceId: { exact: selectedCameraId }
-      },
-      audio: false
-    });
-
+    $("cameraStatus").textContent = "Requesting camera permission...";
+    cameraStream = await navigator.mediaDevices.getUserMedia({ video: true, audio: false });
     cameraPreview.srcObject = cameraStream;
-
     await cameraPreview.play();
-
-    cameraStatus.textContent = "Camera active";
-    motionStatus.textContent = "Camera ready";
-
-    await updateSensorStatus("camera", true);
-
-    startMotionDetection();
-
-    recordEvent("Camera started");
-
+    $("cameraStatus").textContent = "Local camera preview active";
+    $("motionStatus").textContent = "Camera ready; demo is paused";
+    startMotionDemo();
+    logEvent("Camera preview started");
   } catch (error) {
-    cameraStatus.textContent = "Camera unavailable";
-    motionStatus.textContent = "Motion detection unavailable";
-
     console.error("Camera error:", error);
-
-    await updateSensorStatus("camera", false);
-
-    alert("Could not start camera: " + friendlyError(error));
+    $("cameraStatus").textContent = error.name === "NotAllowedError"
+      ? "Camera permission denied. Allow camera access in browser settings."
+      : "Camera unavailable: " + error.message;
   }
 }
 
 function stopCamera() {
-  if (cameraStream) {
-    cameraStream.getTracks().forEach(track => track.stop());
-    cameraStream = null;
-  }
-
+  if (cameraStream) cameraStream.getTracks().forEach(track => track.stop());
+  cameraStream = null;
   cameraPreview.srcObject = null;
-
-  cameraStatus.textContent = "Camera stopped";
-  motionStatus.textContent = "Waiting for camera";
-
-  if (motionTimer) {
-    clearInterval(motionTimer);
-    motionTimer = null;
-  }
-
+  if (motionTimer) clearInterval(motionTimer);
+  motionTimer = null;
   previousFrame = null;
+  $("cameraStatus").textContent = "Camera stopped";
+  $("motionStatus").textContent = "Waiting for camera";
+  if (armed) setArmed(false);
 }
 
-// ========================================
-// 9. MICROPHONE PERMISSION CHECK
-// ========================================
+$("startCameraButton").addEventListener("click", startCamera);
+$("stopCameraButton").addEventListener("click", () => {
+  stopCamera();
+  logEvent("Camera preview stopped");
+});
 
 $("checkMicrophoneButton").addEventListener("click", async () => {
   const button = $("checkMicrophoneButton");
-
   button.disabled = true;
   button.textContent = "Checking...";
-  microphoneStatus.textContent = "Requesting microphone permission...";
-
+  $("microphoneStatus").textContent = "Requesting permission...";
   try {
-    if (!window.isSecureContext) {
-      throw new Error("Microphone access requires HTTPS. Open Ringy using its https:// website address.");
-    }
-
-    if (!navigator.mediaDevices?.getUserMedia) {
-      throw new Error("This browser does not provide microphone access. Try the latest Safari or Chrome.");
-    }
-
-    const stream = await navigator.mediaDevices.getUserMedia({
-      audio: true,
-      video: false
-    });
-
-    // This is a permission check only. Stop the microphone immediately;
-    // Ringy does not record or transmit audio.
+    if (!navigator.mediaDevices?.getUserMedia) throw new Error("Microphone access requires a supported browser and HTTPS.");
+    const stream = await navigator.mediaDevices.getUserMedia({ audio: true, video: false });
     stream.getTracks().forEach(track => track.stop());
-
-    microphoneStatus.textContent = "Microphone permission available (not recording)";
-    await updateSensorStatus("microphone", true);
-
+    $("microphoneStatus").textContent = "Permission available. Microphone is off; no audio was recorded.";
+    logEvent("Microphone permission checked");
   } catch (error) {
-    console.error("Microphone permission check failed:", error);
-
-    const messages = {
-      "NotAllowedError": "Permission denied. Allow microphone access for this website in your browser settings.",
-      "PermissionDeniedError": "Permission denied. Allow microphone access for this website in your browser settings.",
-      "NotFoundError": "No microphone was found on this device.",
-      "NotReadableError": "The microphone is busy or unavailable. Close other apps using it and try again.",
-      "SecurityError": "Microphone access was blocked by browser security settings."
+    console.error(error);
+    const reasons = {
+      NotAllowedError: "Permission denied. Allow microphone access in browser settings.",
+      NotFoundError: "No microphone was found.",
+      NotReadableError: "Microphone is busy or unavailable.",
+      SecurityError: "Browser security settings blocked microphone access."
     };
-
-    microphoneStatus.textContent =
-      messages[error.name] || error.message || "Microphone check failed. Check browser permissions and try again.";
-
-    await updateSensorStatus("microphone", false);
-
+    $("microphoneStatus").textContent = reasons[error.name] || error.message;
   } finally {
     button.disabled = false;
     button.textContent = "Check microphone";
   }
 });
 
-// ========================================
-// 10. MOTION DETECTION
-// ========================================
-
-function startMotionDetection() {
+function startMotionDemo() {
   if (motionTimer) clearInterval(motionTimer);
-
   const canvas = document.createElement("canvas");
-  const context = canvas.getContext("2d", {
-    willReadFrequently: true
-  });
-
-  canvas.width = 80;
-  canvas.height = 60;
-
+  canvas.width = 64;
+  canvas.height = 48;
+  const context = canvas.getContext("2d", { willReadFrequently: true });
   motionTimer = setInterval(() => {
-    if (!cameraStream || cameraPreview.readyState < 2) return;
-
-    if (!armed) {
-      motionStatus.textContent = "System disarmed";
-      previousFrame = null;
-      return;
-    }
-
-    context.drawImage(cameraPreview, 0, 0, 80, 60);
-
-    const frame = context.getImageData(
-      0,
-      0,
-      80,
-      60
-    );
-
-    const current = frame.data;
-
-    if (!previousFrame) {
-      previousFrame = new Uint8ClampedArray(current);
-      return;
-    }
-
-    let changedPixels = 0;
-
-    for (let i = 0; i < current.length; i += 4) {
-      const difference =
-        Math.abs(current[i] - previousFrame[i]) +
-        Math.abs(current[i + 1] - previousFrame[i + 1]) +
-        Math.abs(current[i + 2] - previousFrame[i + 2]);
-
-      if (difference > 75) {
-        changedPixels++;
+    if (!cameraStream || cameraPreview.readyState < 2 || !armed) return;
+    try {
+      context.drawImage(cameraPreview, 0, 0, canvas.width, canvas.height);
+      const pixels = context.getImageData(0, 0, canvas.width, canvas.height).data;
+      if (!previousFrame) {
+        previousFrame = new Uint8ClampedArray(pixels);
+        return;
       }
-    }
-
-    previousFrame = new Uint8ClampedArray(current);
-
-    const motionDetected = changedPixels > 100;
-
-    if (motionDetected) {
-      motionStatus.textContent = "Motion detected";
-
-      const now = Date.now();
-
-      if (!motionActive && now - lastMotionTime > 5000) {
-        lastMotionTime = now;
-        motionActive = true;
-        beginEntryCountdown();
+      let changed = 0;
+      for (let i = 0; i < pixels.length; i += 4) {
+        const diff = Math.abs(pixels[i] - previousFrame[i]) +
+          Math.abs(pixels[i + 1] - previousFrame[i + 1]) +
+          Math.abs(pixels[i + 2] - previousFrame[i + 2]);
+        if (diff > 90) changed++;
       }
-
-    } else if (!motionActive) {
-      motionStatus.textContent = "Monitoring for motion";
+      previousFrame = new Uint8ClampedArray(pixels);
+      if (changed > 90) {
+        $("motionStatus").textContent = "Visual change detected (demo)";
+        if (!motionActive && Date.now() - lastMotionTime > 5000) {
+          motionActive = true;
+          lastMotionTime = Date.now();
+          beginEntryCountdown();
+        }
+      } else if (!motionActive) {
+        $("motionStatus").textContent = "Demo running; no major visual change";
+      }
+    } catch (error) {
+      console.warn("Motion demo unavailable:", error);
     }
-
-  }, 700);
+  }, 800);
 }
-
-// ========================================
-// 11. ENTRY COUNTDOWN
-// ========================================
 
 function beginEntryCountdown() {
   if (!armed || countdownTimer) return;
-
-  countdownRemaining = Number($("countdownSeconds").value);
-
-  if (
-    !Number.isFinite(countdownRemaining) ||
-    countdownRemaining < 5 ||
-    countdownRemaining > 120
-  ) {
-    countdownRemaining = 30;
-  }
-
-  entryOverlay.hidden = false;
-  entryPin.value = "";
-  entryMessage.textContent = "";
-
-  countdownDisplay.textContent = countdownRemaining;
-
-  countdownTimer = setInterval(async () => {
-    countdownRemaining--;
-
-    countdownDisplay.textContent = countdownRemaining;
-
-    if (countdownRemaining <= 0) {
+  let remaining = Number($("countdownSeconds").value);
+  if (!Number.isFinite(remaining) || remaining < 5 || remaining > 120) remaining = 30;
+  $("entryOverlay").hidden = false;
+  $("entryPin").value = "";
+  $("entryMessage").textContent = "";
+  $("countdownDisplay").textContent = remaining;
+  countdownTimer = setInterval(() => {
+    remaining--;
+    $("countdownDisplay").textContent = remaining;
+    if (remaining <= 0) {
       stopCountdown();
-
-      entryOverlay.hidden = true;
-
-      motionActive = false;
-
-      await activateAlarm();
-
+      playDemoAlert();
+      $("motionStatus").textContent = "Demo countdown ended";
+      logEvent("Demo countdown ended");
     }
   }, 1000);
 }
 
 function stopCountdown() {
-  if (countdownTimer) {
-    clearInterval(countdownTimer);
-    countdownTimer = null;
-  }
-
-  entryOverlay.hidden = true;
+  if (countdownTimer) clearInterval(countdownTimer);
+  countdownTimer = null;
+  $("entryOverlay").hidden = true;
 }
-
-// ========================================
-// 12. CHECK ENTRY PIN
-// ========================================
-
-$("submitEntryPin").addEventListener("click", checkEntryPin);
-
-entryPin.addEventListener("keydown", event => {
-  if (event.key === "Enter") {
-    checkEntryPin();
-  }
-});
 
 async function checkEntryPin() {
-  const pin = entryPin.value.trim();
-
-  if (!/^\d{4,12}$/.test(pin)) {
-    showMessage(entryMessage, "Enter a valid PIN.", true);
+  const pin = $("entryPin").value.trim();
+  if (!validPin(pin)) {
+    message($("entryMessage"), "Enter a 4–12 digit PIN.", true);
     return;
   }
-
-  try {
-    showMessage(entryMessage, "Checking PIN...");
-
-    const result = await verifyPin({ pin });
-
-    if (result.data?.valid === false) {
-      showMessage(entryMessage, "Incorrect or expired PIN.", true);
-      return;
+  const candidate = await hashPin(pin, data.masterSalt);
+  let valid = candidate === data.masterHash;
+  for (const record of data.pins) {
+    if (!record.active) continue;
+    if (record.type === "temporary" && Date.now() > record.expiresAt) continue;
+    if (record.type === "recurring") {
+      const now = new Date();
+      if (!record.days.includes(now.getDay())) continue;
+      const time = now.toTimeString().slice(0, 5);
+      if (time < record.startTime || time > record.endTime) continue;
     }
-
-    stopCountdown();
-    stopAlarm();
-
-    motionActive = false;
-
-    await recordEvent("Valid PIN entered");
-
-    motionStatus.textContent = "System disarmed";
-
-  } catch (error) {
-    showMessage(entryMessage, friendlyError(error), true);
+    if (candidate === record.hash) valid = true;
   }
+  if (!valid) {
+    message($("entryMessage"), "Incorrect or inactive PIN.", true);
+    return;
+  }
+  stopCountdown();
+  stopAlarm();
+  motionActive = false;
+  setArmed(false);
+  message($("entryMessage"), "PIN accepted.");
+  logEvent("Demo PIN accepted");
 }
 
-// ========================================
-// 13. ALARM SOUND
-// ========================================
-
-let alarmContext = null;
-let alarmOscillator = null;
-
-async function activateAlarm() {
-  if (!armed || alarmActive) return;
-
-  alarmActive = true;
-
-  try {
-    await triggerAlarm({
-      reason: "Entry countdown expired"
-    });
-  } catch (error) {
-    console.error("Alarm report error:", error);
-  }
-
-  try {
-    alarmContext = new AudioContext();
-
-    alarmOscillator = alarmContext.createOscillator();
-
-    const gain = alarmContext.createGain();
-
-    alarmOscillator.type = "sawtooth";
-    alarmOscillator.frequency.value = 700;
-
-    gain.gain.value = 0.12;
-
-    alarmOscillator.connect(gain);
-    gain.connect(alarmContext.destination);
-
-    alarmOscillator.start();
-
-  } catch (error) {
-    console.error("Could not play alarm:", error);
-  }
-
-  motionStatus.textContent = "ALARM ACTIVE";
-}
-
-function stopAlarm() {
-  alarmActive = false;
-
-  try {
-    if (alarmOscillator) {
-      alarmOscillator.stop();
-      alarmOscillator.disconnect();
-      alarmOscillator = null;
-    }
-
-    if (alarmContext) {
-      alarmContext.close();
-      alarmContext = null;
-    }
-  } catch (error) {
-    console.error(error);
-  }
-}
-
-// ========================================
-// 14. CREATE ACCESS PINS
-// ========================================
+$("submitEntryPin").addEventListener("click", checkEntryPin);
+$("entryPin").addEventListener("keydown", event => {
+  if (event.key === "Enter") checkEntryPin();
+});
 
 $("createPinButton").addEventListener("click", async () => {
   const pin = $("newPin").value.trim();
   const type = $("pinType").value;
-
-  if (!/^\d{4,12}$/.test(pin)) {
-    showMessage($("pinMessage"), "PIN must be 4–12 digits.", true);
+  if (!validPin(pin)) {
+    message($("pinMessage"), "PIN must be 4–12 digits.", true);
     return;
   }
-
-  const data = {
-    pin,
-    type
-  };
-
-  if (type === "temporary") {
-    const expiration = $("pinExpiry").value;
-
-    if (!expiration) {
-      showMessage($("pinMessage"), "Choose an expiration date.", true);
-      return;
-    }
-
-    const timestamp = new Date(expiration).getTime();
-
-    if (!Number.isFinite(timestamp) || timestamp <= Date.now()) {
-      showMessage($("pinMessage"), "Choose a future expiration date.", true);
-      return;
-    }
-
-    data.expiresAt = timestamp;
+  if (pin === $("masterPin").value) {
+    message($("pinMessage"), "Choose a different PIN.", true);
+    return;
   }
-
+  const salt = randomSalt();
+  const record = {
+    id: crypto.randomUUID(),
+    type,
+    salt,
+    hash: await hashPin(pin, salt),
+    active: true,
+    createdAt: Date.now()
+  };
+  if (type === "temporary") {
+    const expiry = $("pinExpiry").value;
+    const expiresAt = new Date(expiry).getTime();
+    if (!expiry || !Number.isFinite(expiresAt) || expiresAt <= Date.now()) {
+      message($("pinMessage"), "Choose a future expiration date.", true);
+      return;
+    }
+    record.expiresAt = expiresAt;
+  }
   if (type === "recurring") {
-    const days = $("pinDays").value
-      .split(",")
-      .map(value => Number(value.trim()));
-
+    const days = $("pinDays").value.split(",").map(v => Number(v.trim()));
     const startTime = $("pinStart").value;
     const endTime = $("pinEnd").value;
-
-    if (
-      !startTime ||
-      !endTime ||
-      days.length === 0 ||
-      days.some(day => !Number.isInteger(day) || day < 0 || day > 6)
-    ) {
-      showMessage(
-        $("pinMessage"),
-        "Enter valid days (0–6) and start/end times.",
-        true
-      );
+    if (!startTime || !endTime || !days.length ||
+        days.some(day => !Number.isInteger(day) || day < 0 || day > 6) ||
+        startTime > endTime) {
+      message($("pinMessage"), "Enter valid days (0–6) and a valid time range.", true);
       return;
     }
-
-    data.days = days;
-    data.startTime = startTime;
-    data.endTime = endTime;
+    record.days = [...new Set(days)];
+    record.startTime = startTime;
+    record.endTime = endTime;
   }
-
-  try {
-    await createPin(data);
-
-    $("newPin").value = "";
-
-    showMessage($("pinMessage"), "PIN created successfully.");
-
-    await recordEvent("Access PIN created");
-
-  } catch (error) {
-    showMessage($("pinMessage"), friendlyError(error), true);
+  if (data.pins.some(item => item.hash === record.hash)) {
+    message($("pinMessage"), "That PIN already exists.", true);
+    return;
   }
+  data.pins.push(record);
+  saveData();
+  $("newPin").value = "";
+  message($("pinMessage"), "PIN created in this browser.");
+  renderPins();
+  logEvent(type + " PIN created");
 });
 
-// ========================================
-// 15. ACTIVITY LOG
-// ========================================
+$("clearActivityButton").addEventListener("click", () => {
+  if (!confirm("Clear this browser's Ringy activity history?")) return;
+  data.activity = [];
+  saveData();
+  renderActivity();
+});
 
-function listenToActivity() {
-  onValue(ref(db, "system/logs"), snapshot => {
-    const logs = snapshot.val();
-    const container = $("activityLog");
-
-    container.innerHTML = "";
-
-    if (!logs) {
-      container.textContent = "No activity yet.";
-      return;
-    }
-
-    const entries = Object.entries(logs)
-      .map(([id, value]) => ({ id, ...value }))
-      .sort((a, b) => (b.timestamp || 0) - (a.timestamp || 0))
-      .slice(0, 50);
-
-    entries.forEach(entry => {
-      const item = document.createElement("div");
-      item.className = "log-entry";
-
-      const date = entry.timestamp
-        ? new Date(entry.timestamp).toLocaleString()
-        : "Time unavailable";
-
-      item.textContent = `${date} — ${entry.event || "Activity"}`;
-
-      container.appendChild(item);
-    });
-  });
+function playDemoAlert() {
+  try {
+    alarmContext = new AudioContext();
+    alarmOscillator = alarmContext.createOscillator();
+    const gain = alarmContext.createGain();
+    alarmOscillator.type = "sine";
+    alarmOscillator.frequency.value = 520;
+    gain.gain.value = 0.08;
+    alarmOscillator.connect(gain);
+    gain.connect(alarmContext.destination);
+    alarmOscillator.start();
+    alarmOscillator.stop(alarmContext.currentTime + 1.2);
+    alarmOscillator.onended = () => stopAlarm();
+  } catch (error) {
+    console.warn("Browser audio unavailable:", error);
+  }
 }
 
-// ========================================
-// 16. DEVICE STATUS
-// ========================================
+function stopAlarm() {
+  try {
+    if (alarmOscillator) {
+      alarmOscillator.stop();
+      alarmOscillator.disconnect();
+    }
+    if (alarmContext) alarmContext.close();
+  } catch (_) {}
+  alarmOscillator = null;
+  alarmContext = null;
+}
 
 window.addEventListener("online", () => {
-  deviceStatus.textContent = "Internet connected";
+  $("deviceStatus").textContent = "Internet connected";
 });
-
 window.addEventListener("offline", () => {
-  deviceStatus.textContent = "Internet disconnected";
-  connectionStatus.textContent = "Offline";
+  $("deviceStatus").textContent = "Internet disconnected";
 });
-
 document.addEventListener("visibilitychange", () => {
-  if (document.hidden) {
-    deviceStatus.textContent = "Page in background";
-  } else {
-    deviceStatus.textContent = navigator.onLine
-      ? "Browser connected"
-      : "Internet disconnected";
-  }
+  $("deviceStatus").textContent = document.hidden
+    ? "Page in background (demo may pause)"
+    : "Page open";
 });
 
-console.log("Ringy initialized.");
+updateLoginText();
+showDashboard(false);
+$("connectionStatus").textContent = "Local browser mode";
+console.log("Ringy browser-only demo loaded.");
