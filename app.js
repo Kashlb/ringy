@@ -495,22 +495,52 @@ function stopCamera() {
 // ========================================
 
 $("checkMicrophoneButton").addEventListener("click", async () => {
+  const button = $("checkMicrophoneButton");
+
+  button.disabled = true;
+  button.textContent = "Checking...";
+  microphoneStatus.textContent = "Requesting microphone permission...";
+
   try {
+    if (!window.isSecureContext) {
+      throw new Error("Microphone access requires HTTPS. Open Ringy using its https:// website address.");
+    }
+
+    if (!navigator.mediaDevices?.getUserMedia) {
+      throw new Error("This browser does not provide microphone access. Try the latest Safari or Chrome.");
+    }
+
     const stream = await navigator.mediaDevices.getUserMedia({
       audio: true,
       video: false
     });
 
+    // This is a permission check only. Stop the microphone immediately;
+    // Ringy does not record or transmit audio.
     stream.getTracks().forEach(track => track.stop());
 
-    microphoneStatus.textContent = "Microphone permission available";
-
+    microphoneStatus.textContent = "Microphone permission available (not recording)";
     await updateSensorStatus("microphone", true);
 
   } catch (error) {
-    microphoneStatus.textContent = "Microphone unavailable";
+    console.error("Microphone permission check failed:", error);
+
+    const messages = {
+      "NotAllowedError": "Permission denied. Allow microphone access for this website in your browser settings.",
+      "PermissionDeniedError": "Permission denied. Allow microphone access for this website in your browser settings.",
+      "NotFoundError": "No microphone was found on this device.",
+      "NotReadableError": "The microphone is busy or unavailable. Close other apps using it and try again.",
+      "SecurityError": "Microphone access was blocked by browser security settings."
+    };
+
+    microphoneStatus.textContent =
+      messages[error.name] || error.message || "Microphone check failed. Check browser permissions and try again.";
 
     await updateSensorStatus("microphone", false);
+
+  } finally {
+    button.disabled = false;
+    button.textContent = "Check microphone";
   }
 });
 
