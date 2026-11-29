@@ -302,6 +302,85 @@ async function readCurrentFaceDescriptor() {
   return Array.from(result.descriptor);
 }
 
+async function matchEnrolledFace() {
+  if (!Array.isArray(data.faceDescriptor) || data.faceDescriptor.length !== 128) {
+    throw new Error("Enroll your face first from the dashboard.");
+  }
+
+  let temporaryStream = null;
+  try {
+    if (!cameraStream) {
+      temporaryStream = await navigator.mediaDevices.getUserMedia({ video: true, audio: false });
+      cameraPreview.srcObject = temporaryStream;
+    }
+    await cameraPreview.play();
+    await loadFaceModels();
+
+    for (let attempt = 0; attempt < 8; attempt++) {
+      if (cameraPreview.readyState >= 2) {
+        const result = await faceapi
+          .detectSingleFace(cameraPreview, new faceapi.TinyFaceDetectorOptions({ inputSize: 320, scoreThreshold: 0.5 }))
+          .withFaceLandmarks()
+          .withFaceDescriptor();
+        if (result) {
+          return faceapi.euclideanDistance(data.faceDescriptor, result.descriptor) < 0.48;
+        }
+      }
+      await new Promise(resolve => setTimeout(resolve, 350));
+    }
+    throw new Error("No clear face detected. Look at the camera and try again.");
+  } finally {
+    if (temporaryStream) {
+      temporaryStream.getTracks().forEach(track => track.stop());
+      cameraPreview.srcObject = null;
+    }
+  }
+}
+
+$("faceLoginButton").addEventListener("click", async () => {
+  const button = $("faceLoginButton");
+  button.disabled = true;
+  $("faceLoginMessage").textContent = "Checking your face...";
+  try {
+    if (await matchEnrolledFace()) {
+      showDashboard(true);
+      renderPins();
+      renderActivity();
+      updateLoginText();
+      $("faceLoginMessage").textContent = "";
+      logEvent("Dashboard unlocked with face");
+    } else {
+      $("faceLoginMessage").textContent = "Face did not match. Try again or use your master PIN.";
+    }
+  } catch (error) {
+    $("faceLoginMessage").textContent = error.message || "Face unlock unavailable.";
+  } finally {
+    button.disabled = false;
+  }
+});
+
+$("faceEntryButton").addEventListener("click", async () => {
+  const button = $("faceEntryButton");
+  button.disabled = true;
+  $("entryMessage").textContent = "Checking your face...";
+  try {
+    if (await matchEnrolledFace()) {
+      stopCountdown();
+      stopAlarm();
+      motionActive = false;
+      setArmed(false);
+      $("entryMessage").textContent = "Face matched. Demo disarmed.";
+      logEvent("Demo disarmed with face");
+    } else {
+      $("entryMessage").textContent = "Face did not match. Try again or enter a PIN.";
+    }
+  } catch (error) {
+    $("entryMessage").textContent = error.message || "Face unlock unavailable.";
+  } finally {
+    button.disabled = false;
+  }
+});
+
 $("enrollFaceButton").addEventListener("click", async () => {
   const button = $("enrollFaceButton");
   button.disabled = true;
