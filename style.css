@@ -368,3 +368,29 @@ body.camera-fullscreen #entryOverlay {
 .pin-pad button.key-action {
   color: #d5dbea;
 }
+
+
+.snapshot-gallery {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
+  gap: 12px;
+  margin-top: 12px;
+}
+.snapshot-card {
+  min-width: 0;
+  overflow: hidden;
+  border: 1px solid var(--border, #303746);
+  border-radius: 12px;
+  background: var(--panel, #171c27);
+}
+.snapshot-card img {
+  display: block;
+  width: 100%;
+  aspect-ratio: 4 / 3;
+  object-fit: cover;
+}
+.snapshot-card p {
+  margin: 8px 10px;
+  font-size: 0.85rem;
+  overflow-wrap: anywhere;
+}
