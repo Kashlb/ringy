@@ -460,10 +460,10 @@ function startMotionDemo() {
         const diff = Math.abs(pixels[i] - previousFrame[i]) +
           Math.abs(pixels[i + 1] - previousFrame[i + 1]) +
           Math.abs(pixels[i + 2] - previousFrame[i + 2]);
-        if (diff > 90) changed++;
+        if (diff > 140) changed++;
       }
       previousFrame = new Uint8ClampedArray(pixels);
-      if (changed > 90) {
+      if (changed > 250) {
         $("motionStatus").textContent = "Visual change detected (demo)";
         if (!motionActive && Date.now() - lastMotionTime > 5000) {
           motionActive = true;
