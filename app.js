@@ -68,7 +68,25 @@ const statusDescription = $("statusDescription");
 const statusOrb = $("statusOrb");
 
 const cameraPreview = $("cameraPreview");
-const cameraStatus = $("cameraStatus");
+const cameraStatus = $("cameraStatus");// Camera selector
+const cameraSelect = document.createElement("select");
+cameraSelect.id = "cameraSelect";
+cameraSelect.style.cssText =
+  "width:100%;padding:12px;margin:10px 0;background:#202638;color:white;border:1px solid #718aff;border-radius:8px;";
+
+const cameraLabel = document.createElement("label");
+cameraLabel.textContent = "Choose camera";
+cameraLabel.style.display = "block";
+
+cameraLabel.appendChild(cameraSelect);
+
+cameraPreview.parentElement.insertBefore(
+  cameraLabel,
+  cameraPreview
+);
+
+let selectedCameraId = "";
+
 const microphoneStatus = $("microphoneStatus");
 const motionStatus = $("motionStatus");
 const deviceStatus = $("deviceStatus");
