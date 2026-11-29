@@ -227,7 +227,7 @@ function cancelArmingDelay() {
   if (armingTimer) clearInterval(armingTimer);
   armingTimer = null;
   $("armButton").disabled = false;
-  $("armButton").textContent = "Start demo";
+  $("armButton").textContent = "Arm Ringy";
 }
 
 function setArmed(value) {
@@ -240,17 +240,17 @@ function setArmed(value) {
   else stopFaceRecognitionDemo();
   document.body.classList.toggle("camera-fullscreen", armed);
   $("cameraFullscreenControls").hidden = !armed;
-  $("securityStatus").textContent = armed ? "Demo running" : "Disarmed";
+  $("securityStatus").textContent = armed ? "Armed" : "Disarmed";
   $("statusDescription").textContent = armed
-    ? "Local demo is active while this page stays open."
-    : "Local demo monitoring is off.";
+    ? "Ringy is armed while this page stays open."
+    : "Ringy is disarmed.";
   $("statusOrb").textContent = armed ? "✓" : "R";
   $("statusOrb").style.borderColor = armed ? "#40d99a" : "#718aff";
   if (!armed) {
     stopCountdown();
     stopAlarm();
     motionActive = false;
-    $("motionStatus").textContent = cameraStream ? "Camera ready; demo paused" : "Waiting for camera";
+    $("motionStatus").textContent = cameraStream ? "Camera ready; system disarmed" : "Waiting for camera";
   }
 }
 
@@ -270,7 +270,7 @@ $("loginButton").addEventListener("click", async () => {
       $("masterPin").value = "";
       showDashboard(true);
       message($("loginMessage"), "Master PIN created.");
-      logEvent("Local demo initialized");
+      logEvent("Ringy set up");
     } else {
       const candidate = await hashPin(pin, data.masterSalt);
       if (candidate !== data.masterHash) {
@@ -311,7 +311,7 @@ $("logoutButton").addEventListener("click", () => {
 $("armButton").addEventListener("click", () => {
   getSoundContext(); // Unlock browser audio from this user click for the later arm chime.
   if (!cameraStream) {
-    alert("Start the local camera preview first. This is only a browser demo.");
+    alert("Start the camera preview before arming Ringy.");
     return;
   }
   if (armed || armingTimer) return;
@@ -320,10 +320,10 @@ $("armButton").addEventListener("click", () => {
   $("armButton").disabled = true;
   $("armButton").textContent = "Arming... 10";
   $("securityStatus").textContent = "Arming";
-  $("statusDescription").textContent = "You have 10 seconds before the local demo starts.";
+  $("statusDescription").textContent = "You have 10 seconds to exit before Ringy arms.";
   $("statusOrb").textContent = "10";
   $("statusOrb").style.borderColor = "#e5b454";
-  $("motionStatus").textContent = "Exit delay — demo has not started yet";
+  $("motionStatus").textContent = "Exit delay — Ringy is not armed yet";
   logEvent("10-second arming delay started");
 
   armingTimer = setInterval(() => {
@@ -331,15 +331,15 @@ $("armButton").addEventListener("click", () => {
     $("armButton").textContent = "Arming... " + armingRemaining;
     $("statusOrb").textContent = String(armingRemaining);
     $("statusDescription").textContent =
-      "Demo starts in " + armingRemaining + " second" + (armingRemaining === 1 ? "" : "s") + ".";
+      "Ringy arms in " + armingRemaining + " second" + (armingRemaining === 1 ? "" : "s") + ".";
     if (armingRemaining <= 0) {
       clearInterval(armingTimer);
       armingTimer = null;
       $("armButton").disabled = false;
-      $("armButton").textContent = "Start demo";
+      $("armButton").textContent = "Arm Ringy";
       setArmed(true);
-      logEvent("Demo started after 10-second delay");
-      $("motionStatus").textContent = "Demo active on this page";
+      logEvent("Ringy armed after the 10-second exit delay");
+      $("motionStatus").textContent = "Armed — monitoring on this page";
     }
   }, 1000);
 });
@@ -347,7 +347,7 @@ $("armButton").addEventListener("click", () => {
 function stopDemo() {
   const wasArming = Boolean(armingTimer);
   setArmed(false);
-  logEvent(wasArming ? "Arming delay cancelled" : "Demo stopped");
+  logEvent(wasArming ? "Arming delay cancelled" : "Ringy disarmed");
 }
 
 $("disarmButton").addEventListener("click", stopDemo);
@@ -452,8 +452,8 @@ $("faceEntryButton").addEventListener("click", async () => {
       stopAlarm();
       motionActive = false;
       setArmed(false);
-      $("entryMessage").textContent = "Face matched. Demo disarmed.";
-      logEvent("Demo disarmed with face");
+      $("entryMessage").textContent = "Face matched. Ringy disarmed.";
+      logEvent("Ringy disarmed with face");
     } else {
       $("entryMessage").textContent = "Face did not match. Try again or enter a PIN.";
     }
@@ -471,7 +471,7 @@ $("enrollFaceButton").addEventListener("click", async () => {
     const descriptor = await readCurrentFaceDescriptor();
     data.faceDescriptor = descriptor;
     saveData();
-    $("faceStatus").textContent = "Face enrolled on this browser. Ringy can now match it during the demo.";
+    $("faceStatus").textContent = "Face enrolled on this browser. Ringy can now use it to disarm.";
     logEvent("Local face template enrolled");
   } catch (error) {
     console.warn("Face enrollment:", error);
@@ -502,7 +502,7 @@ async function startFaceRecognitionDemo() {
   try {
     await loadFaceModels();
     if (!armed) return;
-    $("faceStatus").textContent = "Looking for the enrolled face (local demo)...";
+    $("faceStatus").textContent = "Looking for your enrolled face...";
     faceCheckTimer = setInterval(async () => {
       if (!armed || !cameraStream || cameraPreview.readyState < 2) return;
       try {
@@ -521,7 +521,7 @@ async function startFaceRecognitionDemo() {
           stopAlarm();
           motionActive = false;
           setArmed(false);
-          $("faceStatus").textContent = "Enrolled face matched — demo automatically disarmed.";
+          $("faceStatus").textContent = "Enrolled face matched — Ringy automatically disarmed.";
           logEvent("Enrolled face matched — demo automatically disarmed");
         } else {
           $("faceStatus").textContent = "A face is visible, but it did not match the enrolled face.";
@@ -626,7 +626,7 @@ function startMotionDemo() {
       }
       previousFrame = new Uint8ClampedArray(pixels);
       if (changed > 250) {
-        $("motionStatus").textContent = "Visual change detected (demo)";
+        $("motionStatus").textContent = "Motion detected";
         if (!motionActive && Date.now() - lastMotionTime > 5000) {
           motionActive = true;
           lastMotionTime = Date.now();
@@ -634,10 +634,10 @@ function startMotionDemo() {
           beginEntryCountdown();
         }
       } else if (!motionActive) {
-        $("motionStatus").textContent = "Demo running; no major visual change";
+        $("motionStatus").textContent = "Armed; no major visual change";
       }
     } catch (error) {
-      console.warn("Motion demo unavailable:", error);
+      console.warn("Motion detection unavailable:", error);
     }
   }, 800);
 }
@@ -657,8 +657,8 @@ function beginEntryCountdown() {
       stopCountdown();
       captureEventSnapshot("Alarm triggered");
       playDemoAlert();
-      $("motionStatus").textContent = "Demo countdown ended";
-      logEvent("Demo countdown ended");
+      $("motionStatus").textContent = "ALARM SET OFF — motion was detected and the entry countdown expired";
+      logEvent("ALARM SET OFF — motion was detected and the entry countdown expired");
     }
   }, 1000);
 }
@@ -698,7 +698,7 @@ async function checkEntryPin() {
   motionActive = false;
   setArmed(false);
   message($("entryMessage"), "PIN accepted.");
-  logEvent("Demo PIN accepted");
+  logEvent("Ringy disarmed with PIN");
 }
 
 $("submitEntryPin").addEventListener("click", checkEntryPin);
@@ -798,11 +798,11 @@ window.addEventListener("offline", () => {
 });
 document.addEventListener("visibilitychange", () => {
   $("deviceStatus").textContent = document.hidden
-    ? "Page in background (demo may pause)"
+    ? "Page in background (monitoring may pause)"
     : "Page open";
 });
 
 updateLoginText();
 showDashboard(false);
 $("connectionStatus").textContent = "Local browser mode";
-console.log("Ringy browser-only demo loaded.");
+console.log("Ringy loaded.");
