@@ -271,18 +271,24 @@ $("disarmButton").addEventListener("click", stopDemo);
 $("fullscreenStopButton").addEventListener("click", stopDemo);
 
 
-const FACE_MODEL_URL = "https://cdn.jsdelivr.net/gh/justadudewhohacks/face-api.js@master/weights";
+const FACE_MODEL_URL = "https://cdn.jsdelivr.net/gh/justadudewhohacks/face-api.js@0.22.2/weights";
 
 async function loadFaceModels() {
   if (faceModelsReady) return;
   if (!window.faceapi) throw new Error("Face matching library did not load. Refresh the page and try again.");
   $("faceStatus").textContent = "Loading face-matching models...";
-  await Promise.all([
-    faceapi.nets.tinyFaceDetector.loadFromUri(FACE_MODEL_URL),
-    faceapi.nets.faceLandmark68Net.loadFromUri(FACE_MODEL_URL),
-    faceapi.nets.faceRecognitionNet.loadFromUri(FACE_MODEL_URL)
-  ]);
-  faceModelsReady = true;
+  try {
+    await Promise.all([
+      faceapi.nets.tinyFaceDetector.loadFromUri(FACE_MODEL_URL),
+      faceapi.nets.faceLandmark68Net.loadFromUri(FACE_MODEL_URL),
+      faceapi.nets.faceRecognitionNet.loadFromUri(FACE_MODEL_URL)
+    ]);
+    faceModelsReady = true;
+    $("faceStatus").textContent = "Face-matching models loaded.";
+  } catch (error) {
+    console.error("Face model download failed:", error);
+    throw new Error("Could not download face models. Check your internet connection, then refresh and try again. " + (error.message || ""));
+  }
 }
 
 async function readCurrentFaceDescriptor() {
