@@ -343,8 +343,8 @@ async function checkEntryPin() {
     message($("entryMessage"), "Enter a 4–12 digit PIN.", true);
     return;
   }
-  const candidate = await hashPin(pin, data.masterSalt);
-  let valid = candidate === data.masterHash;
+  const masterCandidate = await hashPin(pin, data.masterSalt);
+  let valid = masterCandidate === data.masterHash;
   for (const record of data.pins) {
     if (!record.active) continue;
     if (record.type === "temporary" && Date.now() > record.expiresAt) continue;
@@ -354,7 +354,8 @@ async function checkEntryPin() {
       const time = now.toTimeString().slice(0, 5);
       if (time < record.startTime || time > record.endTime) continue;
     }
-    if (candidate === record.hash) valid = true;
+    const pinCandidate = await hashPin(pin, record.salt);
+    if (pinCandidate === record.hash) valid = true;
   }
   if (!valid) {
     message($("entryMessage"), "Incorrect or inactive PIN.", true);
@@ -416,8 +417,12 @@ $("createPinButton").addEventListener("click", async () => {
     record.startTime = startTime;
     record.endTime = endTime;
   }
-  if (data.pins.some(item => item.hash === record.hash)) {
-    message($("pinMessage"), "That PIN already exists.", true);
+  const matchesMaster = await hashPin(pin, data.masterSalt) === data.masterHash;
+  const matchesExisting = await Promise.all(
+    data.pins.map(item => hashPin(pin, item.salt).then(hash => hash === item.hash))
+  );
+  if (matchesMaster || matchesExisting.some(Boolean)) {
+    message($("pinMessage"), "That PIN already exists. Choose a different one.", true);
     return;
   }
   data.pins.push(record);
