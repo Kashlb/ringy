@@ -776,18 +776,36 @@ $("clearActivityButton").addEventListener("click", () => {
   renderActivity();
 });
 
+let alarmChimeTimer = null;
+let alarmChimeCount = 0;
+
 function playDemoAlert() {
-  // Repeat the short two-note chime 100 times.
-  const repeats = 100;
-  const spacing = 0.78;
-  for (let i = 0; i < repeats; i++) {
-    const delay = i * spacing;
-    playTone(740, 0.32, "sine", 0.075, delay);
-    playTone(980, 0.42, "sine", 0.075, delay + 0.28);
-  }
+  // Play each chime separately so the browser does not need to queue
+  // a minute of audio nodes at once. Disarming cancels the sequence.
+  if (alarmChimeTimer) clearInterval(alarmChimeTimer);
+  alarmChimeCount = 0;
+  const playNextChime = () => {
+    if (alarmChimeCount >= 100) {
+      clearInterval(alarmChimeTimer);
+      alarmChimeTimer = null;
+      return;
+    }
+    playTone(740, 0.32, "sine", 0.075);
+    playTone(980, 0.42, "sine", 0.075, 0.28);
+    alarmChimeCount++;
+    if (alarmChimeCount >= 100) {
+      clearInterval(alarmChimeTimer);
+      alarmChimeTimer = null;
+    }
+  };
+  playNextChime();
+  alarmChimeTimer = setInterval(playNextChime, 780);
 }
 
 function stopAlarm() {
+  if (alarmChimeTimer) clearInterval(alarmChimeTimer);
+  alarmChimeTimer = null;
+  alarmChimeCount = 0;
   try {
     if (alarmOscillator) {
       alarmOscillator.stop();

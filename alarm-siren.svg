@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 148 148" role="img" aria-label="Red ringing alarm siren">
+<rect width="148" height="148" rx="20" fill="#fff"/>
+<path d="M34 91V66a40 40 0 0 1 80 0v25l6 13v9H28v-9z" fill="#ff5b54" stroke="#092b86" stroke-width="5" stroke-linejoin="round"/>
+<path d="M74 28c-19 0-34 16-34 36v28h68V64c0-20-15-36-34-36z" fill="#ff625a"/>
+<path d="M74 43v49M48 61c9 0 13 5 13 13v13H48zM100 61c-9 0-13 5-13 13v13h13z" fill="#ffcf57"/>
+<path d="M30 59c-7 7-7 17 0 24M118 59c7 7 7 17 0 24M22 51c-10 11-10 29 0 40M126 51c10 11 10 29 0 40" fill="none" stroke="#ffc13d" stroke-width="5" stroke-linecap="round"/>
+<path d="M28 104h92v10H28z" fill="#a8b9ff" stroke="#092b86" stroke-width="4"/>
+</svg>
