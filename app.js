@@ -16,6 +16,8 @@ let armed = false;
 let previousFrame = null;
 let motionActive = false;
 let lastMotionTime = 0;
+let faceCheckTimer = null;
+let faceModelsReady = false;
 
 const loginPanel = $("loginPanel");
 const dashboard = $("dashboard");
@@ -30,13 +32,14 @@ function loadData() {
         masterHash: saved.masterHash || "",
         masterSalt: saved.masterSalt || "",
         pins: Array.isArray(saved.pins) ? saved.pins : [],
-        activity: Array.isArray(saved.activity) ? saved.activity : []
+        activity: Array.isArray(saved.activity) ? saved.activity : [],
+        faceDescriptor: Array.isArray(saved.faceDescriptor) ? saved.faceDescriptor : []
       };
     }
   } catch (error) {
     console.warn("Could not read Ringy browser data:", error);
   }
-  return { version: 1, masterHash: "", masterSalt: "", pins: [], activity: [] };
+  return { version: 1, masterHash: "", masterSalt: "", pins: [], activity: [], faceDescriptor: [] };
 }
 
 function saveData() {
@@ -151,6 +154,8 @@ function cancelArmingDelay() {
 function setArmed(value) {
   if (!value) cancelArmingDelay();
   armed = value;
+  if (value) startFaceRecognitionDemo();
+  else stopFaceRecognitionDemo();
   document.body.classList.toggle("camera-fullscreen", armed);
   $("cameraFullscreenControls").hidden = !armed;
   $("securityStatus").textContent = armed ? "Demo running" : "Disarmed";
@@ -264,6 +269,104 @@ function stopDemo() {
 
 $("disarmButton").addEventListener("click", stopDemo);
 $("fullscreenStopButton").addEventListener("click", stopDemo);
+
+
+const FACE_MODEL_URL = "https://cdn.jsdelivr.net/gh/justadudewhohacks/face-api.js@master/weights";
+
+async function loadFaceModels() {
+  if (faceModelsReady) return;
+  if (!window.faceapi) throw new Error("Face matching library did not load. Refresh the page and try again.");
+  $("faceStatus").textContent = "Loading face-matching models...";
+  await Promise.all([
+    faceapi.nets.tinyFaceDetector.loadFromUri(FACE_MODEL_URL),
+    faceapi.nets.faceLandmark68Net.loadFromUri(FACE_MODEL_URL),
+    faceapi.nets.faceRecognitionNet.loadFromUri(FACE_MODEL_URL)
+  ]);
+  faceModelsReady = true;
+}
+
+async function readCurrentFaceDescriptor() {
+  if (!cameraStream) throw new Error("Start the camera first.");
+  await loadFaceModels();
+  const result = await faceapi
+    .detectSingleFace(cameraPreview, new faceapi.TinyFaceDetectorOptions({ inputSize: 320, scoreThreshold: 0.5 }))
+    .withFaceLandmarks()
+    .withFaceDescriptor();
+  if (!result) throw new Error("No clear face found. Look toward the camera and try again.");
+  return Array.from(result.descriptor);
+}
+
+$("enrollFaceButton").addEventListener("click", async () => {
+  const button = $("enrollFaceButton");
+  button.disabled = true;
+  try {
+    const descriptor = await readCurrentFaceDescriptor();
+    data.faceDescriptor = descriptor;
+    saveData();
+    $("faceStatus").textContent = "Face enrolled on this browser. Ringy can now match it during the demo.";
+    logEvent("Local face template enrolled");
+  } catch (error) {
+    console.warn("Face enrollment:", error);
+    $("faceStatus").textContent = error.message || "Could not enroll a face.";
+  } finally {
+    button.disabled = false;
+  }
+});
+
+$("removeFaceButton").addEventListener("click", () => {
+  data.faceDescriptor = [];
+  saveData();
+  $("faceStatus").textContent = "Enrolled face removed from this browser.";
+  logEvent("Local face template removed");
+});
+
+function stopFaceRecognitionDemo() {
+  if (faceCheckTimer) clearInterval(faceCheckTimer);
+  faceCheckTimer = null;
+}
+
+async function startFaceRecognitionDemo() {
+  stopFaceRecognitionDemo();
+  if (!data.faceDescriptor || data.faceDescriptor.length !== 128) {
+    $("faceStatus").textContent = "No face enrolled. Use the PIN keypad to disarm.";
+    return;
+  }
+  try {
+    await loadFaceModels();
+    if (!armed) return;
+    $("faceStatus").textContent = "Looking for the enrolled face (local demo)...";
+    faceCheckTimer = setInterval(async () => {
+      if (!armed || !cameraStream || cameraPreview.readyState < 2) return;
+      try {
+        const current = await faceapi
+          .detectSingleFace(cameraPreview, new faceapi.TinyFaceDetectorOptions({ inputSize: 320, scoreThreshold: 0.5 }))
+          .withFaceLandmarks()
+          .withFaceDescriptor();
+        if (!current) {
+          $("faceStatus").textContent = "No face currently visible.";
+          return;
+        }
+        const distance = faceapi.euclideanDistance(data.faceDescriptor, current.descriptor);
+        if (distance < 0.48) {
+          stopFaceRecognitionDemo();
+          stopCountdown();
+          stopAlarm();
+          motionActive = false;
+          setArmed(false);
+          $("faceStatus").textContent = "Enrolled face matched — demo automatically disarmed.";
+          logEvent("Enrolled face matched — demo automatically disarmed");
+        } else {
+          $("faceStatus").textContent = "A face is visible, but it did not match the enrolled face.";
+        }
+      } catch (error) {
+        console.warn("Face matching check failed:", error);
+        $("faceStatus").textContent = "Face matching paused: " + error.message;
+      }
+    }, 1400);
+  } catch (error) {
+    $("faceStatus").textContent = "Face matching unavailable: " + error.message;
+  }
+}
 
 async function startCamera() {
   if (!navigator.mediaDevices?.getUserMedia) {
