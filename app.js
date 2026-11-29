@@ -329,7 +329,65 @@ $("disarmButton").addEventListener("click", async () => {
 
 $("startCameraButton").addEventListener("click", startCamera);
 $("stopCameraButton").addEventListener("click", stopCamera);
+async function loadCameras() {
+  try {
+    // Ask for permission so browsers can show camera names.
+    const permissionStream =
+      await navigator.mediaDevices.getUserMedia({
+        video: true,
+        audio: false
+      });
 
+    permissionStream.getTracks().forEach(track => track.stop());
+
+    const devices =
+      await navigator.mediaDevices.enumerateDevices();
+
+    const cameras = devices.filter(
+      device => device.kind === "videoinput"
+    );
+
+    cameraSelect.innerHTML = "";
+
+    cameras.forEach((camera, index) => {
+      const option = document.createElement("option");
+
+      option.value = camera.deviceId;
+      option.textContent =
+        camera.label || `Camera ${index + 1}`;
+
+      cameraSelect.appendChild(option);
+    });
+
+    if (selectedCameraId &&
+        cameras.some(camera => camera.deviceId === selectedCameraId)) {
+      cameraSelect.value = selectedCameraId;
+    }
+
+    selectedCameraId = cameraSelect.value;
+
+    cameraStatus.textContent =
+      cameras.length + " camera(s) found";
+
+  } catch (error) {
+    cameraStatus.textContent =
+      "Could not list cameras: " + error.message;
+  }
+}
+
+cameraSelect.addEventListener("change", async () => {
+  selectedCameraId = cameraSelect.value;
+
+  if (cameraStream) {
+    stopCamera();
+    await startCamera();
+  }
+});
+
+navigator.mediaDevices?.addEventListener?.(
+  "devicechange",
+  loadCameras
+);
 async function startCamera() {
   try {
     if (!navigator.mediaDevices?.getUserMedia) {
