@@ -61,6 +61,11 @@
           <button id="startCameraButton">Start camera</button>
           <button id="stopCameraButton" class="secondary">Stop camera</button>
           <p class="hint">Preview stays on this device. Ringy does not stream or save video.</p>
+          <h3>Face unlock demo</h3>
+          <p id="faceStatus" aria-live="polite">No face enrolled.</p>
+          <button id="enrollFaceButton" type="button">Enroll my face</button>
+          <button id="removeFaceButton" type="button" class="secondary">Remove enrolled face</button>
+          <p class="hint">The face template is stored in this browser only. A photo or video may fool a basic demo, so keep the PIN keypad as a backup.</p>
         </article>
 
         <article class="panel">
@@ -158,6 +163,7 @@
     </div>
   </div>
 
+  <script defer src="https://cdn.jsdelivr.net/npm/face-api.js@0.22.2/dist/face-api.min.js"></script>
   <script src="app.js"></script>
 </body>
 </html>
