@@ -202,7 +202,48 @@ $("signupButton").addEventListener("click", async () => {
   }
 });
 
-$("loginButton").addEventListener("click", async () => {
+// SIGN IN
+const loginButton = $("loginButton");
+
+loginButton.addEventListener("click", async () => {
+  const email = $("email").value.trim();
+  const password = $("password").value;
+
+  if (!email || !password) {
+    showMessage(loginMessage, "Enter your email and password.", true);
+    return;
+  }
+
+  loginButton.disabled = true;
+  loginButton.textContent = "Signing in...";
+
+  try {
+    showMessage(loginMessage, "Connecting to Ringy...");
+
+    const result = await signInWithEmailAndPassword(
+      auth,
+      email,
+      password
+    );
+
+    showMessage(loginMessage, "Signed in successfully!");
+
+    console.log("Ringy login successful:", result.user.uid);
+
+  } catch (error) {
+    console.error("Ringy sign-in error:", error);
+
+    showMessage(
+      loginMessage,
+      `${error.code || "Error"}: ${error.message}`,
+      true
+    );
+
+  } finally {
+    loginButton.disabled = false;
+    loginButton.textContent = "Sign In";
+  }
+});
   const email = $("email").value.trim();
   const password = $("password").value;
 
