@@ -309,6 +309,7 @@ $("logoutButton").addEventListener("click", () => {
 });
 
 $("armButton").addEventListener("click", () => {
+  getSoundContext(); // Unlock browser audio from this user click for the later arm chime.
   if (!cameraStream) {
     alert("Start the local camera preview first. This is only a browser demo.");
     return;
