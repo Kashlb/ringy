@@ -133,6 +133,8 @@ function cancelArmingDelay() {
 function setArmed(value) {
   if (!value) cancelArmingDelay();
   armed = value;
+  document.body.classList.toggle("camera-fullscreen", armed);
+  $("cameraFullscreenControls").hidden = !armed;
   $("securityStatus").textContent = armed ? "Demo running" : "Disarmed";
   $("statusDescription").textContent = armed
     ? "Local demo is active while this page stays open."
@@ -236,11 +238,14 @@ $("armButton").addEventListener("click", () => {
   }, 1000);
 });
 
-$("disarmButton").addEventListener("click", () => {
+function stopDemo() {
   const wasArming = Boolean(armingTimer);
   setArmed(false);
   logEvent(wasArming ? "Arming delay cancelled" : "Demo stopped");
-});
+}
+
+$("disarmButton").addEventListener("click", stopDemo);
+$("fullscreenStopButton").addEventListener("click", stopDemo);
 
 async function startCamera() {
   if (!navigator.mediaDevices?.getUserMedia) {
@@ -273,7 +278,7 @@ function stopCamera() {
   previousFrame = null;
   $("cameraStatus").textContent = "Camera stopped";
   $("motionStatus").textContent = "Waiting for camera";
-  if (armed) setArmed(false);
+  if (armed || armingTimer) setArmed(false);
 }
 
 $("startCameraButton").addEventListener("click", startCamera);
