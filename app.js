@@ -325,7 +325,13 @@ $("disarmButton").addEventListener("click", async () => {
     motionStatus.textContent = "Motion detection paused";
 
   } catch (error) {
-    alert(friendlyError(error));
+    console.error("ARM ERROR:", error);
+
+alert(
+  "Could not arm Ringy.\n\n" +
+  "Error code: " + (error.code || "unknown") +
+  "\nMessage: " + (error.message || "No details")
+);
   }
 });
 
