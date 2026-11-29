@@ -69,6 +69,24 @@ function validPin(pin) {
   return /^\d{4,12}$/.test(pin);
 }
 
+// Shared on-screen keypad: * clears the field and # submits it.
+document.querySelectorAll("[data-pin-pad]").forEach(pad => {
+  pad.addEventListener("click", event => {
+    const keyButton = event.target.closest("button[data-key]");
+    if (!keyButton) return;
+    const target = $(pad.dataset.pinPad);
+    const key = keyButton.dataset.key;
+    if (key === "clear") {
+      target.value = "";
+    } else if (key === "enter") {
+      if (target.id === "masterPin") $("loginButton").click();
+      if (target.id === "entryPin") $("submitEntryPin").click();
+    } else if (/^\d$/.test(key) && target.value.length < 12) {
+      target.value += key;
+    }
+  });
+});
+
 function showDashboard(show) {
   loginPanel.hidden = show;
   dashboard.hidden = !show;
