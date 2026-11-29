@@ -244,26 +244,6 @@ loginButton.addEventListener("click", async () => {
     loginButton.textContent = "Sign In";
   }
 });
-  const email = $("email").value.trim();
-  const password = $("password").value;
-
-  if (!email || !password) {
-    showMessage(loginMessage, "Enter your email and password.", true);
-    return;
-  }
-
-  try {
-    showMessage(loginMessage, "Signing in...");
-
-    await signInWithEmailAndPassword(auth, email, password);
-
-    showMessage(loginMessage, "Signed in.");
-
-  } catch (error) {
-    showMessage(loginMessage, friendlyError(error), true);
-  }
-});
-
 $("logoutButton").addEventListener("click", async () => {
   stopCamera();
   stopCountdown();
@@ -484,38 +464,6 @@ async function startCamera() {
     motionStatus.textContent = "Motion detection unavailable";
 
     console.error("Camera error:", error);
-
-    await updateSensorStatus("camera", false);
-
-    alert("Could not start camera: " + friendlyError(error));
-  }
-}
-
-    cameraStatus.textContent = "Requesting camera permission...";
-
-    cameraStream = await navigator.mediaDevices.getUserMedia({
-      video: {
-        facingMode: "environment"
-      },
-      audio: false
-    });
-
-    cameraPreview.srcObject = cameraStream;
-
-    await cameraPreview.play();
-
-    cameraStatus.textContent = "Camera active";
-    motionStatus.textContent = "Camera ready";
-
-    await updateSensorStatus("camera", true);
-
-    startMotionDetection();
-
-    recordEvent("Camera started");
-
-  } catch (error) {
-    cameraStatus.textContent = "Camera unavailable";
-    motionStatus.textContent = "Motion detection unavailable";
 
     await updateSensorStatus("camera", false);
 
