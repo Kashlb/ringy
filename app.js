@@ -522,7 +522,7 @@ async function startFaceRecognitionDemo() {
           motionActive = false;
           setArmed(false);
           $("faceStatus").textContent = "Enrolled face matched — Ringy automatically disarmed.";
-          logEvent("Enrolled face matched — demo automatically disarmed");
+          logEvent("Enrolled face matched — Ringy automatically disarmed");
         } else {
           $("faceStatus").textContent = "A face is visible, but it did not match the enrolled face.";
         }
@@ -547,7 +547,7 @@ async function startCamera() {
     cameraPreview.srcObject = cameraStream;
     await cameraPreview.play();
     $("cameraStatus").textContent = "Local camera preview active";
-    $("motionStatus").textContent = "Camera ready; demo is paused";
+    $("motionStatus").textContent = "Camera ready; system is disarmed";
     startMotionDemo();
     logEvent("Camera preview started");
   } catch (error) {
