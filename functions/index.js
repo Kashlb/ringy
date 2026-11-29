@@ -4,7 +4,9 @@ const { defineSecret } = require("firebase-functions/params");
 const admin = require("firebase-admin");
 const crypto = require("crypto");
 
-admin.initializeApp();
+admin.initializeApp({
+  databaseURL: "https://ringy-ec498-default-rtdb.firebaseio.com"
+});
 
 const db = admin.database();
 
