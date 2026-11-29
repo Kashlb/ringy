@@ -18,7 +18,13 @@
       <h1 id="loginTitle">Welcome to Ringy</h1>
       <p id="loginDescription">Create a master PIN to set up this browser.</p>
       <label for="masterPin">Master PIN</label>
-      <input id="masterPin" type="password" inputmode="numeric" maxlength="12" autocomplete="off" placeholder="4–12 digits">
+      <input id="masterPin" type="password" inputmode="none" maxlength="12" autocomplete="off" placeholder="Use the keypad" readonly>
+      <div class="pin-pad" data-pin-pad="masterPin" aria-label="Master PIN keypad">
+        <button type="button" data-key="1">1</button><button type="button" data-key="2">2</button><button type="button" data-key="3">3</button>
+        <button type="button" data-key="4">4</button><button type="button" data-key="5">5</button><button type="button" data-key="6">6</button>
+        <button type="button" data-key="7">7</button><button type="button" data-key="8">8</button><button type="button" data-key="9">9</button>
+        <button type="button" data-key="clear" class="key-action">*</button><button type="button" data-key="0">0</button><button type="button" data-key="enter" class="key-action">#</button>
+      </div>
       <button id="loginButton" type="button">Set master PIN</button>
       <p id="loginMessage" class="message" aria-live="polite"></p>
       <p class="hint">This demo stores its settings in this browser only. Clearing browser data can erase them.</p>
@@ -140,7 +146,13 @@
       <p class="eyebrow">RINGY DEMO</p>
       <h1>Enter a PIN</h1>
       <p>Time remaining: <strong id="countdownDisplay">30</strong> seconds</p>
-      <input id="entryPin" type="password" inputmode="numeric" autocomplete="off" placeholder="Enter PIN">
+      <input id="entryPin" type="password" inputmode="none" autocomplete="off" placeholder="Use the keypad" readonly>
+      <div class="pin-pad" data-pin-pad="entryPin" aria-label="Entry PIN keypad">
+        <button type="button" data-key="1">1</button><button type="button" data-key="2">2</button><button type="button" data-key="3">3</button>
+        <button type="button" data-key="4">4</button><button type="button" data-key="5">5</button><button type="button" data-key="6">6</button>
+        <button type="button" data-key="7">7</button><button type="button" data-key="8">8</button><button type="button" data-key="9">9</button>
+        <button type="button" data-key="clear" class="key-action">*</button><button type="button" data-key="0">0</button><button type="button" data-key="enter" class="key-action">#</button>
+      </div>
       <button id="submitEntryPin">Check PIN</button>
       <p id="entryMessage" class="message" aria-live="polite"></p>
     </div>
