@@ -26,15 +26,17 @@ import {
 // ========================================
 // Replace these example values with your Firebase web app settings.
 
+
 const firebaseConfig = {
-  apiKey: "PASTE_YOUR_API_KEY",
-  authDomain: "PASTE_YOUR_PROJECT.firebaseapp.com",
-  databaseURL: "PASTE_YOUR_DATABASE_URL",
-  projectId: "PASTE_YOUR_PROJECT_ID",
-  storageBucket: "PASTE_YOUR_STORAGE_BUCKET",
-  messagingSenderId: "PASTE_YOUR_MESSAGING_SENDER_ID",
-  appId: "PASTE_YOUR_APP_ID"
+  apiKey: "AIzaSyBQ1_dCjTHHHl1LJw-Bazisa-hdBmS6o3I",
+  authDomain: "ringy-ec498.firebaseapp.com",
+  databaseURL: "https://ringy-ec498-default-rtdb.firebaseio.com",
+  projectId: "ringy-ec498",
+  storageBucket: "ringy-ec498.firebasestorage.app",
+  messagingSenderId: "827562772543",
+  appId: "1:827562772543:web:81a755cdbd53a4e534908a"
 };
+
 
 const app = initializeApp(firebaseConfig);
 const auth = getAuth(app);
