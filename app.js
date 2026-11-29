@@ -74,6 +74,82 @@ function validPin(pin) {
   return /^\d{4,12}$/.test(pin);
 }
 
+
+function getSoundContext() {
+  const AudioCtx = window.AudioContext || window.webkitAudioContext;
+  if (!AudioCtx) return null;
+  if (!soundContext || soundContext.state === "closed") soundContext = new AudioCtx();
+  if (soundContext.state === "suspended") soundContext.resume().catch(() => {});
+  return soundContext;
+}
+
+function playTone(frequency, duration = 0.12, type = "sine", volume = 0.045, delay = 0) {
+  try {
+    const ctx = getSoundContext();
+    if (!ctx) return;
+    const oscillator = ctx.createOscillator();
+    const gain = ctx.createGain();
+    const start = ctx.currentTime + delay;
+    oscillator.type = type;
+    oscillator.frequency.setValueAtTime(frequency, start);
+    gain.gain.setValueAtTime(0.0001, start);
+    gain.gain.exponentialRampToValueAtTime(volume, start + 0.012);
+    gain.gain.exponentialRampToValueAtTime(0.0001, start + duration);
+    oscillator.connect(gain);
+    gain.connect(ctx.destination);
+    oscillator.start(start);
+    oscillator.stop(start + duration + 0.02);
+    oscillator.onended = () => { oscillator.disconnect(); gain.disconnect(); };
+  } catch (error) {
+    console.warn("Sound unavailable:", error);
+  }
+}
+
+function playKeyTone() { playTone(760, 0.055, "sine", 0.025); }
+function playArmChime() {
+  playTone(660, 0.16, "sine", 0.05);
+  playTone(880, 0.22, "sine", 0.05, 0.13);
+}
+function playDisarmChime() {
+  playTone(880, 0.16, "sine", 0.05);
+  playTone(660, 0.22, "sine", 0.05, 0.13);
+}
+
+function captureEventSnapshot(reason) {
+  if (!cameraStream || cameraPreview.readyState < 2 || !cameraPreview.videoWidth) {
+    $("snapshotStatus").textContent = "Snapshot skipped — camera is not ready.";
+    return;
+  }
+  try {
+    const canvas = document.createElement("canvas");
+    const width = 480;
+    const height = Math.max(1, Math.round(width * cameraPreview.videoHeight / cameraPreview.videoWidth));
+    canvas.width = width;
+    canvas.height = height;
+    canvas.getContext("2d").drawImage(cameraPreview, 0, 0, width, height);
+    const imageUrl = canvas.toDataURL("image/jpeg", 0.72);
+    eventSnapshots.unshift({ reason, time: new Date().toLocaleString(), imageUrl });
+    eventSnapshots = eventSnapshots.slice(0, 8);
+    const gallery = $("eventSnapshots");
+    gallery.replaceChildren();
+    eventSnapshots.forEach(snapshot => {
+      const card = document.createElement("article");
+      card.className = "snapshot-card";
+      const image = document.createElement("img");
+      image.src = snapshot.imageUrl;
+      image.alt = "Local event snapshot: " + snapshot.reason;
+      const caption = document.createElement("p");
+      caption.textContent = snapshot.reason + " · " + snapshot.time;
+      card.append(image, caption);
+      gallery.appendChild(card);
+    });
+    $("snapshotStatus").textContent = eventSnapshots.length + " local snapshot(s) in this tab.";
+  } catch (error) {
+    console.warn("Snapshot capture failed:", error);
+    $("snapshotStatus").textContent = "Could not capture snapshot: " + error.message;
+  }
+}
+
 // Shared on-screen keypad: * clears the field and # submits it.
 document.querySelectorAll("[data-pin-pad]").forEach(pad => {
   pad.addEventListener("click", event => {
