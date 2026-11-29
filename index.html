@@ -1,93 +1,92 @@
-
 <!DOCTYPE html>
 <html lang="en">
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Ringy Security</title>
+  <meta name="theme-color" content="#0b1020">
+  <title>Ringy</title>
   <link rel="stylesheet" href="style.css">
 </head>
 <body>
   <header class="topbar">
     <div class="brand"><span class="brand-icon">R</span> Ringy</div>
-    <div id="connectionStatus" class="status">Connecting...</div>
+    <div id="connectionStatus" class="status">Local mode</div>
   </header>
 
   <main class="container">
     <section id="loginPanel" class="panel">
-      <h1>Welcome to Ringy</h1>
-      <p>Sign in to manage your security system.</p>
-      <label>Email</label>
-      <input id="email" type="email" placeholder="Your email">
-      <label>Password</label>
-      <input id="password" type="password" placeholder="Your password">
-      <button id="loginButton" type="button">Sign In</button>
-      <button id="signupButton" class="secondary">Create account</button>
-      <p id="loginMessage" class="message"></p>
+      <h1 id="loginTitle">Welcome to Ringy</h1>
+      <p id="loginDescription">Create a master PIN to set up this browser.</p>
+      <label for="masterPin">Master PIN</label>
+      <input id="masterPin" type="password" inputmode="numeric" maxlength="12" autocomplete="off" placeholder="4–12 digits">
+      <button id="loginButton" type="button">Set master PIN</button>
+      <p id="loginMessage" class="message" aria-live="polite"></p>
+      <p class="hint">This demo stores its settings in this browser only. Clearing browser data can erase them.</p>
     </section>
 
     <section id="dashboard" hidden>
       <div class="welcome-row">
         <div>
-          <p class="eyebrow">SECURITY DASHBOARD</p>
-          <h1>Your home, protected.</h1>
+          <p class="eyebrow">LOCAL DEMO DASHBOARD</p>
+          <h1>Ringy</h1>
         </div>
-        <button id="logoutButton" class="secondary small">Sign out</button>
+        <button id="logoutButton" class="secondary small">Lock dashboard</button>
       </div>
 
       <section class="hero panel">
         <div>
-          <p class="eyebrow">SYSTEM STATUS</p>
+          <p class="eyebrow">DEMO STATUS</p>
           <h2 id="securityStatus">Disarmed</h2>
-          <p id="statusDescription">Your security system is not armed.</p>
+          <p id="statusDescription">Demo monitoring is off.</p>
         </div>
         <div class="status-orb" id="statusOrb">R</div>
       </section>
 
       <div class="controls">
-        <button id="armButton">Arm system</button>
-        <button id="disarmButton" class="secondary">Disarm system</button>
+        <button id="armButton">Start demo</button>
+        <button id="disarmButton" class="secondary">Stop demo</button>
       </div>
 
       <section class="grid">
         <article class="panel">
-          <h3>Camera</h3>
+          <h3>Camera preview</h3>
           <p id="cameraStatus">Camera not started</p>
           <video id="cameraPreview" autoplay muted playsinline></video>
           <button id="startCameraButton">Start camera</button>
           <button id="stopCameraButton" class="secondary">Stop camera</button>
+          <p class="hint">Preview stays on this device. Ringy does not stream or save video.</p>
         </article>
 
         <article class="panel">
-          <h3>Microphone</h3>
+          <h3>Microphone permission</h3>
           <p id="microphoneStatus">Permission not checked</p>
           <button id="checkMicrophoneButton">Check microphone</button>
-          <p class="hint">Ringy checks permission only. It does not record audio.</p>
+          <p class="hint">Permission check only. Audio is not recorded or transmitted.</p>
         </article>
 
         <article class="panel">
-          <h3>Motion detection</h3>
+          <h3>Motion demo</h3>
           <p id="motionStatus">Waiting for camera</p>
-          <p class="hint">Motion detection works while the camera is running and the system is armed.</p>
+          <p class="hint">A basic on-device visual-change demo. It is not reliable security detection.</p>
         </article>
 
         <article class="panel">
-          <h3>Device status</h3>
-          <p id="deviceStatus">Browser connected</p>
-          <p class="hint">Keep this page open for monitoring.</p>
+          <h3>Browser status</h3>
+          <p id="deviceStatus">Page open</p>
+          <p class="hint">The demo stops working when this page is closed or the browser suspends it.</p>
         </article>
       </section>
 
       <section class="panel">
         <h2>PIN management</h2>
-        <p>Create access PINs. Only the administrator can manage PINs.</p>
+        <p>Create local demo PINs. They are saved only in this browser.</p>
         <div class="form-grid">
           <div>
-            <label>New PIN</label>
-            <input id="newPin" type="password" inputmode="numeric" maxlength="12" placeholder="Enter PIN">
+            <label for="newPin">New PIN</label>
+            <input id="newPin" type="password" inputmode="numeric" maxlength="12" autocomplete="off" placeholder="4–12 digits">
           </div>
           <div>
-            <label>PIN type</label>
+            <label for="pinType">PIN type</label>
             <select id="pinType">
               <option value="permanent">Permanent</option>
               <option value="temporary">Temporary</option>
@@ -95,57 +94,53 @@
             </select>
           </div>
           <div>
-            <label>Expiration date (temporary)</label>
+            <label for="pinExpiry">Expiration date (temporary)</label>
             <input id="pinExpiry" type="datetime-local">
           </div>
           <div>
-            <label>Allowed days (recurring)</label>
+            <label for="pinDays">Allowed days (0=Sun, 6=Sat)</label>
             <input id="pinDays" placeholder="1,2,3,4,5">
           </div>
           <div>
-            <label>Start time (recurring)</label>
+            <label for="pinStart">Start time (recurring)</label>
             <input id="pinStart" type="time">
           </div>
           <div>
-            <label>End time (recurring)</label>
+            <label for="pinEnd">End time (recurring)</label>
             <input id="pinEnd" type="time">
           </div>
         </div>
         <button id="createPinButton">Create PIN</button>
-        <p id="pinMessage" class="message"></p>
+        <p id="pinMessage" class="message" aria-live="polite"></p>
+        <div id="pinList" class="log">No access PINs created.</div>
       </section>
 
       <section class="panel">
-        <h2>Entry countdown</h2>
-        <label>Seconds to enter a PIN after motion</label>
+        <h2>Entry PIN demo</h2>
+        <label for="countdownSeconds">Countdown seconds (5–120)</label>
         <input id="countdownSeconds" type="number" min="5" max="120" value="30">
-        <p class="hint">The countdown starts when motion is detected while armed.</p>
+        <p class="hint">When the demo is armed and visual change is detected, Ringy displays a local PIN prompt.</p>
       </section>
 
       <section class="panel">
-        <h2>Activity log</h2>
+        <h2>Activity</h2>
         <div id="activityLog" class="log">No activity yet.</div>
-      </section>
-
-      <section class="panel">
-        <h2>Remote monitoring</h2>
-        <p>Sign in to this dashboard from another device to view the system status and activity log.</p>
-        <p class="hint">Live camera streaming to another device is not included in this starter version.</p>
+        <button id="clearActivityButton" class="secondary">Clear activity</button>
       </section>
     </section>
   </main>
 
   <div id="entryOverlay" class="overlay" hidden>
     <div class="entry-box">
-      <p class="eyebrow">RINGY SECURITY</p>
-      <h1>Enter your PIN</h1>
+      <p class="eyebrow">RINGY DEMO</p>
+      <h1>Enter a PIN</h1>
       <p>Time remaining: <strong id="countdownDisplay">30</strong> seconds</p>
-      <input id="entryPin" type="password" inputmode="numeric" placeholder="Enter PIN">
-      <button id="submitEntryPin">Unlock</button>
-      <p id="entryMessage" class="message"></p>
+      <input id="entryPin" type="password" inputmode="numeric" autocomplete="off" placeholder="Enter PIN">
+      <button id="submitEntryPin">Check PIN</button>
+      <p id="entryMessage" class="message" aria-live="polite"></p>
     </div>
   </div>
 
-  <script type="module" src="app.js"></script>
+  <script src="app.js"></script>
 </body>
 </html>
