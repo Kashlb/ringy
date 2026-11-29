@@ -158,8 +158,9 @@
   <div id="entryOverlay" class="overlay" hidden>
     <div class="entry-box">
       <p class="eyebrow">RINGY ALERT</p>
-      <h1>Enter a PIN</h1>
-      <p>Time remaining: <strong id="countdownDisplay">30</strong> seconds</p>
+      <img id="alarmSirenImage" class="alarm-siren-image" src="alarm-siren.png" alt="Red ringing alarm siren" hidden>
+      <h1 id="entryTitle">Enter a PIN</h1>
+      <p id="countdownMessage">Time remaining: <strong id="countdownDisplay">30</strong> seconds</p>
       <input id="entryPin" type="password" inputmode="none" autocomplete="off" placeholder="Use the keypad" readonly>
       <div class="pin-pad" data-pin-pad="entryPin" aria-label="Entry PIN keypad">
         <button type="button" data-key="1">1</button><button type="button" data-key="2">2</button><button type="button" data-key="3">3</button>

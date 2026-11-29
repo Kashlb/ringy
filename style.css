@@ -394,3 +394,16 @@ body.camera-fullscreen #entryOverlay {
   font-size: 0.85rem;
   overflow-wrap: anywhere;
 }
+
+
+.alarm-siren-image {
+  display: block;
+  width: 148px;
+  height: 148px;
+  object-fit: contain;
+  margin: 0 auto 18px;
+}
+
+.alarm-siren-image[hidden] {
+  display: none;
+}

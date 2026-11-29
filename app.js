@@ -657,6 +657,10 @@ function beginEntryCountdown() {
       stopCountdown();
       captureEventSnapshot("Alarm triggered");
       playDemoAlert();
+      $("entryOverlay").hidden = false;
+      $("alarmSirenImage").hidden = false;
+      $("entryTitle").textContent = "ALARM SET OFF";
+      $("countdownMessage").textContent = "Alarm chime playing 100 times.";
       $("motionStatus").textContent = "ALARM SET OFF — motion was detected and the entry countdown expired";
       logEvent("ALARM SET OFF — motion was detected and the entry countdown expired");
     }
@@ -773,9 +777,14 @@ $("clearActivityButton").addEventListener("click", () => {
 });
 
 function playDemoAlert() {
-  // Short two-note ring instead of a continuous alarm tone.
-  playTone(740, 0.32, "sine", 0.075);
-  playTone(980, 0.42, "sine", 0.075, 0.28);
+  // Repeat the short two-note chime 100 times.
+  const repeats = 100;
+  const spacing = 0.78;
+  for (let i = 0; i < repeats; i++) {
+    const delay = i * spacing;
+    playTone(740, 0.32, "sine", 0.075, delay);
+    playTone(980, 0.42, "sine", 0.075, delay + 0.28);
+  }
 }
 
 function stopAlarm() {
