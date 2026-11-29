@@ -8,6 +8,8 @@ let data = loadData();
 let cameraStream = null;
 let motionTimer = null;
 let countdownTimer = null;
+let armingTimer = null;
+let armingRemaining = 10;
 let alarmContext = null;
 let alarmOscillator = null;
 let armed = false;
@@ -121,7 +123,15 @@ function renderPins() {
   });
 }
 
+function cancelArmingDelay() {
+  if (armingTimer) clearInterval(armingTimer);
+  armingTimer = null;
+  $("armButton").disabled = false;
+  $("armButton").textContent = "Start demo";
+}
+
 function setArmed(value) {
+  if (!value) cancelArmingDelay();
   armed = value;
   $("securityStatus").textContent = armed ? "Demo running" : "Disarmed";
   $("statusDescription").textContent = armed
@@ -196,14 +206,40 @@ $("armButton").addEventListener("click", () => {
     alert("Start the local camera preview first. This is only a browser demo.");
     return;
   }
-  setArmed(true);
-  logEvent("Demo started");
-  $("motionStatus").textContent = "Demo active on this page";
+  if (armed || armingTimer) return;
+
+  armingRemaining = 10;
+  $("armButton").disabled = true;
+  $("armButton").textContent = "Arming... 10";
+  $("securityStatus").textContent = "Arming";
+  $("statusDescription").textContent = "You have 10 seconds before the local demo starts.";
+  $("statusOrb").textContent = "10";
+  $("statusOrb").style.borderColor = "#e5b454";
+  $("motionStatus").textContent = "Exit delay — demo has not started yet";
+  logEvent("10-second arming delay started");
+
+  armingTimer = setInterval(() => {
+    armingRemaining--;
+    $("armButton").textContent = "Arming... " + armingRemaining;
+    $("statusOrb").textContent = String(armingRemaining);
+    $("statusDescription").textContent =
+      "Demo starts in " + armingRemaining + " second" + (armingRemaining === 1 ? "" : "s") + ".";
+    if (armingRemaining <= 0) {
+      clearInterval(armingTimer);
+      armingTimer = null;
+      $("armButton").disabled = false;
+      $("armButton").textContent = "Start demo";
+      setArmed(true);
+      logEvent("Demo started after 10-second delay");
+      $("motionStatus").textContent = "Demo active on this page";
+    }
+  }, 1000);
 });
 
 $("disarmButton").addEventListener("click", () => {
+  const wasArming = Boolean(armingTimer);
   setArmed(false);
-  logEvent("Demo stopped");
+  logEvent(wasArming ? "Arming delay cancelled" : "Demo stopped");
 });
 
 async function startCamera() {
