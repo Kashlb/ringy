@@ -391,8 +391,52 @@ navigator.mediaDevices?.addEventListener?.(
 async function startCamera() {
   try {
     if (!navigator.mediaDevices?.getUserMedia) {
-      throw new Error("Camera access requires a supported secure browser page.");
+      throw new Error(
+        "Camera access requires a supported secure browser page."
+      );
     }
+
+    cameraStatus.textContent = "Finding cameras...";
+
+    await loadCameras();
+
+    if (!selectedCameraId) {
+      throw new Error("No camera was found.");
+    }
+
+    cameraStatus.textContent = "Starting selected camera...";
+
+    cameraStream = await navigator.mediaDevices.getUserMedia({
+      video: {
+        deviceId: { exact: selectedCameraId }
+      },
+      audio: false
+    });
+
+    cameraPreview.srcObject = cameraStream;
+
+    await cameraPreview.play();
+
+    cameraStatus.textContent = "Camera active";
+    motionStatus.textContent = "Camera ready";
+
+    await updateSensorStatus("camera", true);
+
+    startMotionDetection();
+
+    recordEvent("Camera started");
+
+  } catch (error) {
+    cameraStatus.textContent = "Camera unavailable";
+    motionStatus.textContent = "Motion detection unavailable";
+
+    console.error("Camera error:", error);
+
+    await updateSensorStatus("camera", false);
+
+    alert("Could not start camera: " + friendlyError(error));
+  }
+}
 
     cameraStatus.textContent = "Requesting camera permission...";
 
