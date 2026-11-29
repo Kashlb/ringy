@@ -18,6 +18,8 @@ let motionActive = false;
 let lastMotionTime = 0;
 let faceCheckTimer = null;
 let faceModelsReady = false;
+let soundContext = null;
+let eventSnapshots = [];
 
 const loginPanel = $("loginPanel");
 const dashboard = $("dashboard");
@@ -77,6 +79,7 @@ document.querySelectorAll("[data-pin-pad]").forEach(pad => {
   pad.addEventListener("click", event => {
     const keyButton = event.target.closest("button[data-key]");
     if (!keyButton) return;
+    playKeyTone();
     const target = $(pad.dataset.pinPad);
     const key = keyButton.dataset.key;
     if (key === "clear") {
@@ -152,8 +155,11 @@ function cancelArmingDelay() {
 }
 
 function setArmed(value) {
+  const wasArmed = armed;
   if (!value) cancelArmingDelay();
   armed = value;
+  if (value && !wasArmed) playArmChime();
+  if (!value && wasArmed) playDisarmChime();
   if (value) startFaceRecognitionDemo();
   else stopFaceRecognitionDemo();
   document.body.classList.toggle("camera-fullscreen", armed);
@@ -547,6 +553,7 @@ function startMotionDemo() {
         if (!motionActive && Date.now() - lastMotionTime > 5000) {
           motionActive = true;
           lastMotionTime = Date.now();
+          captureEventSnapshot("Motion detected");
           beginEntryCountdown();
         }
       } else if (!motionActive) {
@@ -571,6 +578,7 @@ function beginEntryCountdown() {
     $("countdownDisplay").textContent = remaining;
     if (remaining <= 0) {
       stopCountdown();
+      captureEventSnapshot("Alarm triggered");
       playDemoAlert();
       $("motionStatus").textContent = "Demo countdown ended";
       logEvent("Demo countdown ended");
@@ -688,21 +696,9 @@ $("clearActivityButton").addEventListener("click", () => {
 });
 
 function playDemoAlert() {
-  try {
-    alarmContext = new AudioContext();
-    alarmOscillator = alarmContext.createOscillator();
-    const gain = alarmContext.createGain();
-    alarmOscillator.type = "sine";
-    alarmOscillator.frequency.value = 520;
-    gain.gain.value = 0.08;
-    alarmOscillator.connect(gain);
-    gain.connect(alarmContext.destination);
-    alarmOscillator.start();
-    alarmOscillator.stop(alarmContext.currentTime + 1.2);
-    alarmOscillator.onended = () => stopAlarm();
-  } catch (error) {
-    console.warn("Browser audio unavailable:", error);
-  }
+  // Short two-note ring instead of a continuous alarm tone.
+  playTone(740, 0.32, "sine", 0.075);
+  playTone(980, 0.42, "sine", 0.075, 0.28);
 }
 
 function stopAlarm() {
