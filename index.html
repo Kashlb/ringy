@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <meta name="theme-color" content="#0b1020">
   <title>Ringy</title>
-  <link rel="stylesheet" href="style.css?v=20261130-2">
+  <link rel="stylesheet" href="style.css?v=20261130-3">
 </head>
 <body>
   <header class="topbar">
@@ -61,6 +61,11 @@
       <section class="grid">
         <article class="panel">
           <h3>Camera preview</h3>
+          <label for="cameraSelect">Choose camera</label>
+          <select id="cameraSelect" aria-label="Choose camera">
+            <option value="">Detecting available cameras...</option>
+          </select>
+          <p class="hint">Choose which connected camera Ringy should use. Camera names appear after permission is granted.</p>
           <p id="cameraStatus">Camera not started</p>
           <video id="cameraPreview" autoplay muted playsinline></video>
           <button id="startCameraButton">Start camera</button>
@@ -191,6 +196,6 @@
   </div>
 
   <script defer src="https://cdn.jsdelivr.net/npm/face-api.js@0.22.2/dist/face-api.min.js"></script>
-  <script src="app.js?v=20261130-2"></script>
+  <script src="app.js?v=20261130-3"></script>
 </body>
 </html>
