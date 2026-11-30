@@ -251,6 +251,26 @@ video {
   margin: 15px 0;
 }
 
+.entry-countdown {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  margin: 10px 0 18px;
+}
+
+.entry-countdown strong {
+  font-size: clamp(3.5rem, 14vw, 5.5rem);
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+  color: #ffffff;
+}
+
+.entry-countdown span {
+  color: #aebbd4;
+  font-size: 0.9rem;
+}
+
 [hidden] {
   display: none !important;
 }
