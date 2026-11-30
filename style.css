@@ -471,3 +471,63 @@ body.camera-fullscreen #entryOverlay {
     min-height: 44px;
   }
 }
+
+
+/* Reliable PIN-screen scrolling: use a flex scroll container rather than a
+   centered grid, which can place overflowing content outside the scroll area. */
+#entryOverlay.overlay {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-start;
+  overflow-x: hidden;
+  overflow-y: auto;
+  height: 100vh;
+  height: 100dvh;
+  min-height: 0;
+  padding: 16px 12px 32px;
+  touch-action: pan-y;
+  overscroll-behavior-y: contain;
+  -webkit-overflow-scrolling: touch;
+}
+
+#entryOverlay .entry-box {
+  flex: 0 0 auto;
+  width: min(430px, 100%);
+  margin: 0 auto;
+}
+
+#entryOverlay .pin-pad {
+  flex: 0 0 auto;
+}
+
+@media (max-height: 700px) {
+  #entryOverlay.overlay {
+    padding-top: 8px;
+    padding-bottom: 24px;
+  }
+
+  #entryOverlay .entry-box {
+    padding: 14px;
+  }
+
+  #entryOverlay .alarm-siren-image {
+    width: 64px;
+    height: 64px;
+    margin-bottom: 5px;
+  }
+
+  #entryOverlay .entry-countdown {
+    margin: 4px 0 7px;
+  }
+
+  #entryOverlay .pin-pad {
+    gap: 6px;
+    margin: 7px auto;
+    padding: 8px;
+  }
+
+  #entryOverlay .pin-pad button {
+    min-height: 40px;
+  }
+}
