@@ -376,6 +376,7 @@ function requestDisarmAuthentication() {
   $("entryPin").value = "";
   $("entryMessage").textContent = "";
   $("alarmSirenImage").hidden = true;
+  $("voicePinStatus").textContent = "Press Speak PIN, then say each digit.";
   $("entryPin").focus();
 }
 
@@ -680,6 +681,7 @@ function startMotionDemo() {
 
 function beginEntryCountdown() {
   if (!armed || countdownTimer) return;
+  stopVoicePin();
   let remaining = Number($("countdownSeconds").value);
   if (!Number.isFinite(remaining) || remaining < 5 || remaining > 120) remaining = 30;
   $("entryOverlay").hidden = false;
@@ -707,12 +709,102 @@ function beginEntryCountdown() {
 }
 
 function stopCountdown() {
+  stopVoicePin();
   if (countdownTimer) clearInterval(countdownTimer);
   countdownTimer = null;
   $("entryOverlay").hidden = true;
 }
 
+let voicePinRecognition = null;
+
+function spokenPinDigits(transcript) {
+  const words = {
+    zero:"0", oh:"0", one:"1", two:"2", to:"2", too:"2", three:"3",
+    four:"4", for:"4", five:"5", six:"6", seven:"7", eight:"8", ate:"8", nine:"9"
+  };
+  const tokens = transcript.toLowerCase().replace(/[^a-z0-9 ]/g, " ").split(/\s+/).filter(Boolean);
+  let digits = "";
+  for (const token of tokens) {
+    if (/^\d+$/.test(token)) digits += token;
+    else if (Object.prototype.hasOwnProperty.call(words, token)) digits += words[token];
+  }
+  return digits;
+}
+
+function stopVoicePin() {
+  if (voicePinRecognition) {
+    voicePinRecognition.onresult = null;
+    voicePinRecognition.onerror = null;
+    voicePinRecognition.onend = null;
+    try { voicePinRecognition.stop(); } catch (_) {}
+    voicePinRecognition = null;
+  }
+  const status = $("voicePinStatus");
+  if (status) status.textContent = "Voice entry is off.";
+  const button = $("speakPinButton");
+  if (button) {
+    button.disabled = false;
+    button.textContent = "Speak PIN";
+  }
+}
+
+async function startVoicePin() {
+  const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+  if (!SpeechRecognition) {
+    $("voicePinStatus").textContent = "Voice PIN is not supported in this browser. Use the keypad instead.";
+    return;
+  }
+  stopVoicePin();
+  const recognition = new SpeechRecognition();
+  voicePinRecognition = recognition;
+  recognition.lang = "en-US";
+  recognition.continuous = false;
+  recognition.interimResults = false;
+  $("speakPinButton").disabled = true;
+  $("speakPinButton").textContent = "Listening...";
+  $("voicePinStatus").textContent = "Listening. Say each PIN digit clearly.";
+  recognition.onresult = async event => {
+    if (voicePinRecognition !== recognition) return;
+    const transcript = event.results?.[0]?.[0]?.transcript || "";
+    const digits = spokenPinDigits(transcript);
+    if (digits.length < 4 || digits.length > 12) {
+      $("voicePinStatus").textContent = "I couldn't hear a 4–12 digit PIN. Press Speak PIN and try again.";
+      stopVoicePin();
+      return;
+    }
+    $("entryPin").value = digits;
+    $("voicePinStatus").textContent = "PIN heard. Checking it...";
+    stopVoicePin();
+    await checkEntryPin();
+  };
+  recognition.onerror = event => {
+    if (voicePinRecognition !== recognition) return;
+    $("voicePinStatus").textContent = event.error === "not-allowed"
+      ? "Microphone permission was denied. Use the keypad or allow microphone access."
+      : "Voice entry failed. Press Speak PIN to try again, or use the keypad.";
+    stopVoicePin();
+  };
+  recognition.onend = () => {
+    if (voicePinRecognition !== recognition) return;
+    voicePinRecognition = null;
+    $("speakPinButton").disabled = false;
+    $("speakPinButton").textContent = "Speak PIN";
+    if ($("voicePinStatus").textContent === "Listening. Say each PIN digit clearly.") {
+      $("voicePinStatus").textContent = "No PIN heard. Press Speak PIN to try again.";
+    }
+  };
+  try {
+    recognition.start();
+  } catch (_) {
+    $("voicePinStatus").textContent = "Could not start voice entry. Use the keypad or try again.";
+    stopVoicePin();
+  }
+}
+
+$("speakPinButton").addEventListener("click", startVoicePin);
+
 async function checkEntryPin() {
+  stopVoicePin();
   const pin = $("entryPin").value.trim();
   if (!validPin(pin)) {
     message($("entryMessage"), "Enter a 4–12 digit PIN.", true);
