@@ -301,8 +301,20 @@ function updateLoginText() {
 }
 
 $("logoutButton").addEventListener("click", () => {
+  // Locking the dashboard must never disarm Ringy or stop its camera.
+  if (armed) {
+    showDashboard(false);
+    $("masterPin").value = "";
+    updateLoginText();
+    logEvent("Dashboard locked while Ringy remained armed");
+    return;
+  }
   stopCamera();
-  setArmed(false);
+  if (armingTimer) {
+    clearInterval(armingTimer);
+    armingTimer = null;
+    cancelArmingDelay();
+  }
   showDashboard(false);
   $("masterPin").value = "";
   updateLoginText();
@@ -344,14 +356,31 @@ $("armButton").addEventListener("click", () => {
   }, 1000);
 });
 
-function stopDemo() {
-  const wasArming = Boolean(armingTimer);
-  setArmed(false);
-  logEvent(wasArming ? "Arming delay cancelled" : "Ringy disarmed");
+function requestDisarmAuthentication() {
+  if (!armed) {
+    if (armingTimer) {
+      clearInterval(armingTimer);
+      armingTimer = null;
+      cancelArmingDelay();
+      $("securityStatus").textContent = "Disarmed";
+      $("statusDescription").textContent = "Arming cancelled.";
+      $("statusOrb").textContent = "R";
+      $("motionStatus").textContent = "Arming delay cancelled";
+      logEvent("Arming delay cancelled");
+    }
+    return;
+  }
+  $("entryOverlay").hidden = false;
+  $("entryTitle").textContent = "Disarm Ringy";
+  $("countdownMessage").textContent = "Enter your PIN or use enrolled face unlock.";
+  $("entryPin").value = "";
+  $("entryMessage").textContent = "";
+  $("alarmSirenImage").hidden = true;
+  $("entryPin").focus();
 }
 
-$("disarmButton").addEventListener("click", stopDemo);
-$("fullscreenStopButton").addEventListener("click", stopDemo);
+$("disarmButton").addEventListener("click", requestDisarmAuthentication);
+$("fullscreenStopButton").addEventListener("click", requestDisarmAuthentication);
 
 
 const FACE_MODEL_URL = "https://cdn.jsdelivr.net/gh/justadudewhohacks/face-api.js@0.22.2/weights";
@@ -452,6 +481,9 @@ $("faceEntryButton").addEventListener("click", async () => {
       stopAlarm();
       motionActive = false;
       setArmed(false);
+      $("entryTitle").textContent = "Enter a PIN";
+      $("countdownMessage").textContent = "Time remaining: ";
+      $("alarmSirenImage").hidden = true;
       $("entryMessage").textContent = "Face matched. Ringy disarmed.";
       logEvent("Ringy disarmed with face");
     } else {
@@ -559,6 +591,11 @@ async function startCamera() {
 }
 
 function stopCamera() {
+  // Camera shutdown must not become a way to bypass disarm authentication.
+  if (armed) {
+    $("cameraStatus").textContent = "Ringy is armed. Authenticate with PIN or face before stopping the camera.";
+    return false;
+  }
   if (cameraStream) cameraStream.getTracks().forEach(track => track.stop());
   cameraStream = null;
   cameraPreview.srcObject = null;
@@ -567,13 +604,12 @@ function stopCamera() {
   previousFrame = null;
   $("cameraStatus").textContent = "Camera stopped";
   $("motionStatus").textContent = "Waiting for camera";
-  if (armed || armingTimer) setArmed(false);
+  return true;
 }
 
 $("startCameraButton").addEventListener("click", startCamera);
 $("stopCameraButton").addEventListener("click", () => {
-  stopCamera();
-  logEvent("Camera preview stopped");
+  if (stopCamera()) logEvent("Camera preview stopped");
 });
 
 $("checkMicrophoneButton").addEventListener("click", async () => {
@@ -655,6 +691,9 @@ function beginEntryCountdown() {
     $("countdownDisplay").textContent = remaining;
     if (remaining <= 0) {
       stopCountdown();
+      $("entryTitle").textContent = "ALARM SET OFF";
+      $("countdownMessage").textContent = "Alarm chime playing 100 times.";
+      $("alarmSirenImage").hidden = false;
       captureEventSnapshot("Alarm triggered");
       playDemoAlert();
       $("entryOverlay").hidden = false;
@@ -701,6 +740,9 @@ async function checkEntryPin() {
   stopAlarm();
   motionActive = false;
   setArmed(false);
+  $("entryTitle").textContent = "Enter a PIN";
+  $("countdownMessage").textContent = "Time remaining: ";
+  $("alarmSirenImage").hidden = true;
   message($("entryMessage"), "PIN accepted.");
   logEvent("Ringy disarmed with PIN");
 }
