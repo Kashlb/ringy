@@ -37,13 +37,13 @@ function loadData() {
         pins: Array.isArray(saved.pins) ? saved.pins : [],
         activity: Array.isArray(saved.activity) ? saved.activity : [],
         faceDescriptor: Array.isArray(saved.faceDescriptor) ? saved.faceDescriptor : [],
-        settings: { mode: saved.settings?.mode || "away" }
+        settings: { ...(saved.settings || {}), mode: saved.settings?.mode || "away" }
       };
     }
   } catch (error) {
     console.warn("Could not read Ringy browser data:", error);
   }
-  return { version: 1, masterHash: "", masterSalt: "", displayName: "", pins: [], activity: [], faceDescriptor: [], settings: { mode: "away" } };
+  return { version: 1, masterHash: "", masterSalt: "", displayName: "", pins: [], activity: [], faceDescriptor: [], settings: { mode: "away", cameraDeviceId: "" } };
 }
 
 function saveData() {
@@ -641,6 +641,38 @@ async function startFaceRecognitionDemo() {
   }
 }
 
+async function refreshCameraChoices(activeDeviceId = "") {
+  const select = $("cameraSelect");
+  if (!navigator.mediaDevices?.enumerateDevices) return;
+  try {
+    const devices = await navigator.mediaDevices.enumerateDevices();
+    const cameras = devices.filter(device => device.kind === "videoinput");
+    const preferredId = activeDeviceId || data.settings?.cameraDeviceId || select.value;
+    select.replaceChildren();
+    if (!cameras.length) {
+      const option = document.createElement("option");
+      option.value = "";
+      option.textContent = "No cameras found";
+      select.appendChild(option);
+      return;
+    }
+    cameras.forEach((camera, index) => {
+      const option = document.createElement("option");
+      option.value = camera.deviceId;
+      option.textContent = camera.label || ("Camera " + (index + 1));
+      select.appendChild(option);
+    });
+    const preferredExists = cameras.some(camera => camera.deviceId === preferredId);
+    select.value = preferredExists ? preferredId : cameras[0].deviceId;
+    if (!preferredExists && !data.settings?.cameraDeviceId) {
+      data.settings.cameraDeviceId = select.value;
+      saveData();
+    }
+  } catch (error) {
+    console.warn("Could not list cameras:", error);
+  }
+}
+
 async function startCamera() {
   if (!navigator.mediaDevices?.getUserMedia) {
     $("cameraStatus").textContent = "Camera access is not available. Use the HTTPS GitHub Pages address.";
@@ -648,12 +680,23 @@ async function startCamera() {
   }
   try {
     $("cameraStatus").textContent = "Requesting camera permission...";
-    cameraStream = await navigator.mediaDevices.getUserMedia({ video: true, audio: false });
+    const selectedId = $("cameraSelect").value || data.settings?.cameraDeviceId || "";
+    const video = selectedId
+      ? { deviceId: { exact: selectedId } }
+      : true;
+    cameraStream = await navigator.mediaDevices.getUserMedia({ video, audio: false });
     cameraPreview.srcObject = cameraStream;
     await cameraPreview.play();
-    $("cameraStatus").textContent = "Local camera preview active";
+    const activeTrack = cameraStream.getVideoTracks()[0];
+    const activeDeviceId = activeTrack?.getSettings?.().deviceId || selectedId;
+    if (activeDeviceId) {
+      data.settings.cameraDeviceId = activeDeviceId;
+      saveData();
+    }
+    await refreshCameraChoices(activeDeviceId);
+    $("cameraStatus").textContent = "Local camera preview active — " +
+      (activeTrack?.label || $("cameraSelect").selectedOptions[0]?.textContent || "selected camera");
     $("motionStatus").textContent = "Camera ready; system is disarmed";
-    // Enable both arm controls only after the camera is actually ready.
     $("armButton").disabled = false;
     $("armNowButton").disabled = false;
     startMotionDemo();
@@ -682,6 +725,26 @@ function stopCamera() {
   $("motionStatus").textContent = "Waiting for camera";
   return true;
 }
+
+$("cameraSelect").addEventListener("change", async () => {
+  if (armed) {
+    $("cameraStatus").textContent = "Disarm Ringy before changing cameras.";
+    await refreshCameraChoices(cameraStream?.getVideoTracks?.()[0]?.getSettings?.().deviceId || "");
+    return;
+  }
+  data.settings.cameraDeviceId = $("cameraSelect").value;
+  saveData();
+  const wasRunning = Boolean(cameraStream);
+  if (cameraStream) cameraStream.getTracks().forEach(track => track.stop());
+  cameraStream = null;
+  cameraPreview.srcObject = null;
+  if (motionTimer) clearInterval(motionTimer);
+  motionTimer = null;
+  previousFrame = null;
+  if (wasRunning) await startCamera();
+  else $("cameraStatus").textContent = "Camera selected. Press Start camera to preview it.";
+  logEvent("Camera selection changed");
+});
 
 $("startCameraButton").addEventListener("click", startCamera);
 $("stopCameraButton").addEventListener("click", () => {
@@ -996,5 +1059,6 @@ $("securityMode").addEventListener("change", event => {
   }
   logEvent("Security mode changed to " + event.target.value);
 });
+refreshCameraChoices();
 $("securityMode").value = data.settings?.mode || "away";
 $("modeDescription").textContent = $("securityMode").selectedOptions[0].text;
