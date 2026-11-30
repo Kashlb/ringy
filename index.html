@@ -17,6 +17,8 @@
     <section id="loginPanel" class="panel">
       <h1 id="loginTitle">Welcome to Ringy</h1>
       <p id="loginDescription">Create a master PIN to set up this browser.</p>
+      <label for="displayName">Your name</label>
+      <input id="displayName" type="text" maxlength="32" autocomplete="given-name" placeholder="Enter your name">
       <label for="masterPin">Master PIN</label>
       <input id="masterPin" type="password" inputmode="none" maxlength="12" autocomplete="off" placeholder="Use the keypad" readonly>
       <div class="pin-pad" data-pin-pad="masterPin" aria-label="Master PIN keypad">

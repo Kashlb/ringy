@@ -33,6 +33,7 @@ function loadData() {
         version: 1,
         masterHash: saved.masterHash || "",
         masterSalt: saved.masterSalt || "",
+        displayName: typeof saved.displayName === "string" ? saved.displayName : "",
         pins: Array.isArray(saved.pins) ? saved.pins : [],
         activity: Array.isArray(saved.activity) ? saved.activity : [],
         faceDescriptor: Array.isArray(saved.faceDescriptor) ? saved.faceDescriptor : []
@@ -41,7 +42,7 @@ function loadData() {
   } catch (error) {
     console.warn("Could not read Ringy browser data:", error);
   }
-  return { version: 1, masterHash: "", masterSalt: "", pins: [], activity: [], faceDescriptor: [] };
+  return { version: 1, masterHash: "", masterSalt: "", displayName: "", pins: [], activity: [], faceDescriptor: [] };
 }
 
 function saveData() {
@@ -254,8 +255,24 @@ function setArmed(value) {
   }
 }
 
+function speakWelcomeHome() {
+  const name = (data.displayName || "").trim();
+  if (!name || !("speechSynthesis" in window)) return;
+  window.speechSynthesis.cancel();
+  const greeting = new SpeechSynthesisUtterance("Welcome home, " + name + ".");
+  greeting.lang = "en-US";
+  greeting.rate = 0.95;
+  window.speechSynthesis.speak(greeting);
+}
+
 $("loginButton").addEventListener("click", async () => {
   const pin = $("masterPin").value.trim();
+  const enteredName = $("displayName").value.trim();
+  if (!data.displayName && !enteredName) {
+    message($("loginMessage"), "Enter your name so Ringy can welcome you home.", true);
+    return;
+  }
+  if (enteredName) data.displayName = enteredName.slice(0, 32);
   if (!validPin(pin)) {
     message($("loginMessage"), "Master PIN must be 4–12 digits.", true);
     return;
@@ -271,6 +288,7 @@ $("loginButton").addEventListener("click", async () => {
       showDashboard(true);
       message($("loginMessage"), "Master PIN created.");
       logEvent("Ringy set up");
+      speakWelcomeHome();
     } else {
       const candidate = await hashPin(pin, data.masterSalt);
       if (candidate !== data.masterHash) {
@@ -279,6 +297,7 @@ $("loginButton").addEventListener("click", async () => {
       }
       $("masterPin").value = "";
       showDashboard(true);
+      speakWelcomeHome();
       logEvent("Dashboard unlocked");
     }
     renderPins();
@@ -461,6 +480,7 @@ $("faceLoginButton").addEventListener("click", async () => {
       renderActivity();
       updateLoginText();
       $("faceLoginMessage").textContent = "";
+      speakWelcomeHome();
       logEvent("Dashboard unlocked with face");
     } else {
       $("faceLoginMessage").textContent = "Face did not match. Try again or use your master PIN.";
@@ -486,6 +506,7 @@ $("faceEntryButton").addEventListener("click", async () => {
       $("countdownMessage").textContent = "Time remaining: ";
       $("alarmSirenImage").hidden = true;
       $("entryMessage").textContent = "Face matched. Ringy disarmed.";
+      speakWelcomeHome();
       logEvent("Ringy disarmed with face");
     } else {
       $("entryMessage").textContent = "Face did not match. Try again or enter a PIN.";
@@ -688,6 +709,11 @@ function beginEntryCountdown() {
   $("entryPin").value = "";
   $("entryMessage").textContent = "";
   $("countdownDisplay").textContent = remaining;
+  $("entryTitle").textContent = "Enter your PIN";
+  $("countdownMessage").textContent = "Say your PIN or enter it below. Listening starts automatically.";
+  $("alarmSirenImage").hidden = true;
+  $("voicePinStatus").textContent = "Starting voice PIN listening...";
+  startVoicePin();
   countdownTimer = setInterval(() => {
     remaining--;
     $("countdownDisplay").textContent = remaining;
@@ -703,6 +729,7 @@ function beginEntryCountdown() {
       $("entryTitle").textContent = "ALARM SET OFF";
       $("countdownMessage").textContent = "Alarm chime playing 100 times.";
       $("motionStatus").textContent = "ALARM SET OFF — motion was detected and the entry countdown expired";
+      if (!voicePinRecognition) startVoicePin();
       logEvent("ALARM SET OFF — motion was detected and the entry countdown expired");
     }
   }, 1000);
@@ -836,6 +863,7 @@ async function checkEntryPin() {
   $("countdownMessage").textContent = "Time remaining: ";
   $("alarmSirenImage").hidden = true;
   message($("entryMessage"), "PIN accepted.");
+  speakWelcomeHome();
   logEvent("Ringy disarmed with PIN");
 }
 
