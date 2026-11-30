@@ -104,7 +104,11 @@
         <p>Create access PINs. They are saved only in this browser.</p>
         <div class="form-grid">
           <div>
-            <label for="newPin">New PIN</label>
+            <label for="memberName">Member name</label>
+            <input id="memberName" maxlength="32" placeholder="Who is this PIN for?">
+          </div>
+          <div>
+            <label for="newPin">Personal PIN</label>
             <input id="newPin" type="password" inputmode="numeric" maxlength="12" autocomplete="off" placeholder="4–12 digits">
           </div>
           <div>
@@ -132,7 +136,8 @@
             <input id="pinEnd" type="time">
           </div>
         </div>
-        <button id="createPinButton">Create PIN</button>
+        <button id="createPinButton">Add Member</button>
+        <button id="armNowButton" class="secondary" type="button">Arm now (skip 10-second exit delay)</button>
         <p id="pinMessage" class="message" aria-live="polite"></p>
         <div id="pinList" class="log">No access PINs created.</div>
       </section>

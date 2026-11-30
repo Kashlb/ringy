@@ -209,7 +209,7 @@ function renderPins() {
     const row = document.createElement("div");
     row.className = "log-entry";
     const label = document.createElement("span");
-    label.textContent = pin.type + " PIN · " + (pin.active ? "Active" : "Inactive");
+    label.textContent = (pin.memberName || "Member") + " · " + pin.type + " PIN · " + (pin.active ? "Active" : "Inactive");
     const remove = document.createElement("button");
     remove.className = "secondary small";
     remove.textContent = "Delete";
@@ -375,6 +375,24 @@ $("armButton").addEventListener("click", () => {
       $("motionStatus").textContent = "Armed — monitoring on this page";
     }
   }, 1000);
+});
+
+$("armNowButton").addEventListener("click", () => {
+  getSoundContext();
+  if (!cameraStream) {
+    alert("Start the camera preview before arming Ringy.");
+    return;
+  }
+  if (armed) return;
+  if (armingTimer) {
+    clearInterval(armingTimer);
+    armingTimer = null;
+  }
+  $("armButton").disabled = false;
+  $("armButton").textContent = "Arm Ringy";
+  setArmed(true);
+  logEvent("Ringy armed immediately by " + (data.displayName || "Master user") + " (exit delay bypassed)");
+  $("motionStatus").textContent = "Armed — monitoring on this page";
 });
 
 function requestDisarmAuthentication() {
@@ -841,6 +859,7 @@ async function checkEntryPin() {
   }
   const masterCandidate = await hashPin(pin, data.masterSalt);
   let valid = masterCandidate === data.masterHash;
+  let disarmedBy = data.displayName || "Master user";
   for (const record of data.pins) {
     if (!record.active) continue;
     if (record.type === "temporary" && Date.now() > record.expiresAt) continue;
@@ -851,7 +870,10 @@ async function checkEntryPin() {
       if (time < record.startTime || time > record.endTime) continue;
     }
     const pinCandidate = await hashPin(pin, record.salt);
-    if (pinCandidate === record.hash) valid = true;
+    if (pinCandidate === record.hash) {
+      valid = true;
+      disarmedBy = record.memberName || "Member";
+    }
   }
   if (!valid) {
     message($("entryMessage"), "Incorrect or inactive PIN.", true);
@@ -866,7 +888,7 @@ async function checkEntryPin() {
   $("alarmSirenImage").hidden = true;
   message($("entryMessage"), "PIN accepted.");
   speakWelcomeHome();
-  logEvent("Ringy disarmed with PIN");
+  logEvent("Ringy disarmed by " + disarmedBy + " (PIN)");
 }
 
 $("submitEntryPin").addEventListener("click", checkEntryPin);
@@ -876,7 +898,12 @@ $("entryPin").addEventListener("keydown", event => {
 
 $("createPinButton").addEventListener("click", async () => {
   const pin = $("newPin").value.trim();
+  const memberName = $("memberName").value.trim();
   const type = $("pinType").value;
+  if (!memberName) {
+    message($("pinMessage"), "Enter the member's name.", true);
+    return;
+  }
   if (!validPin(pin)) {
     message($("pinMessage"), "PIN must be 4–12 digits.", true);
     return;
@@ -888,6 +915,7 @@ $("createPinButton").addEventListener("click", async () => {
   const salt = randomSalt();
   const record = {
     id: crypto.randomUUID(),
+    memberName: memberName.slice(0, 32),
     type,
     salt,
     hash: await hashPin(pin, salt),
@@ -928,7 +956,8 @@ $("createPinButton").addEventListener("click", async () => {
   data.pins.push(record);
   saveData();
   $("newPin").value = "";
-  message($("pinMessage"), "PIN created in this browser.");
+  $("memberName").value = "";
+  message($("pinMessage"), "Member and personal PIN added.");
   renderPins();
   logEvent(type + " PIN created");
 });
