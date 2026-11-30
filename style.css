@@ -407,3 +407,12 @@ body.camera-fullscreen #entryOverlay {
 .alarm-siren-image[hidden] {
   display: none;
 }
+
+body[data-theme="light"] { background:#edf1f8; color:#182238; }
+body[data-theme="light"] .topbar, body[data-theme="light"] .panel { background:#fff; color:#182238; border-color:#d6deeb; }
+body[data-theme="light"] p, body[data-theme="light"] label { color:#526079; }
+body[data-theme="light"] input, body[data-theme="light"] select, body[data-theme="light"] textarea { background:#f5f7fb; color:#182238; border-color:#cbd4e3; }
+body[data-theme="blue"] { background:#071a2b; }
+body[data-theme="blue"] .topbar, body[data-theme="blue"] .panel { background:#0d2942; border-color:#1e5275; }
+textarea { width:100%; padding:13px; color:white; background:#0c1427; border:1px solid #344361; border-radius:9px; resize:vertical; }
+input[type="checkbox"], input[type="range"] { width:auto; }

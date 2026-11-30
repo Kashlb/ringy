@@ -93,6 +93,71 @@
       </section>
 
       <section class="panel">
+        <h2>Security modes</h2>
+        <p>Choose what Ringy should display for this session.</p>
+        <select id="securityMode">
+          <option value="away">Away — full motion monitoring</option>
+          <option value="home">Home — normal motion monitoring</option>
+          <option value="night">Night — quiet status mode</option>
+          <option value="custom">Custom</option>
+        </select>
+        <p id="modeDescription" class="hint">Away mode selected.</p>
+      </section>
+
+      <section class="panel">
+        <h2>Camera locations</h2>
+        <label for="cameraDevice">Camera device</label>
+        <select id="cameraDevice"><option value="">Default camera</option></select>
+        <p class="hint">Choose an available camera before starting the preview. Multiple cameras require separate browser sessions or switching devices.</p>
+        <button id="refreshCamerasButton" class="secondary">Refresh camera list</button>
+      </section>
+
+      <section class="panel">
+        <h2>Notification center</h2>
+        <p id="notificationStatus">Browser notifications are not enabled.</p>
+        <button id="enableNotificationsButton">Enable browser notifications</button>
+        <div id="notificationFeed" class="log">No notifications yet.</div>
+      </section>
+
+      <section class="panel">
+        <h2>Automatic schedule</h2>
+        <label for="scheduleTime">Automatically arm at</label>
+        <input id="scheduleTime" type="time">
+        <label><input id="scheduleEnabled" type="checkbox" style="width:auto"> Enable daily auto-arm while Ringy is open</label>
+        <p class="hint">Schedules run only while this page remains open and the browser allows it.</p>
+        <button id="saveScheduleButton">Save schedule</button>
+        <p id="scheduleStatus" class="message"></p>
+      </section>
+
+      <section class="panel">
+        <h2>Customization</h2>
+        <label for="themeSelect">Dashboard theme</label>
+        <select id="themeSelect"><option value="midnight">Midnight</option><option value="light">Light</option><option value="blue">Blue</option></select>
+        <label for="alarmVolume">Alarm volume</label>
+        <input id="alarmVolume" type="range" min="10" max="100" value="75">
+        <label><input id="voiceWelcomeEnabled" type="checkbox" checked style="width:auto"> Speak welcome message</label>
+        <button id="saveSettingsButton">Save settings</button>
+      </section>
+
+      <section class="panel">
+        <h2>Emergency information</h2>
+        <label for="emergencyContactName">Contact name</label>
+        <input id="emergencyContactName" maxlength="50" placeholder="Trusted contact">
+        <label for="emergencyContactPhone">Contact phone</label>
+        <input id="emergencyContactPhone" maxlength="30" placeholder="Phone number">
+        <label for="emergencyNotes">Household notes</label>
+        <textarea id="emergencyNotes" rows="3" placeholder="Optional important information"></textarea>
+        <button id="saveEmergencyButton">Save emergency information</button>
+        <p id="emergencyStatus" class="message"></p>
+      </section>
+
+      <section class="panel">
+        <h2>System health</h2>
+        <div id="systemHealth" class="log">Checking system...</div>
+        <button id="refreshHealthButton" class="secondary">Refresh system health</button>
+      </section>
+
+      <section class="panel">
         <h2>Event snapshots</h2>
         <p id="snapshotStatus" class="hint">No snapshots yet. Motion and alarm events take local still images while the camera is active.</p>
         <div id="eventSnapshots" class="snapshot-gallery"></div>
