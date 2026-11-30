@@ -73,12 +73,6 @@
           <p class="hint">Your face template stays in this browser. Basic face matching can be fooled, so keep the PIN keypad as a backup.</p>
         </article>
 
-        <article class="panel">
-          <h3>Microphone permission</h3>
-          <p id="microphoneStatus">Permission not checked</p>
-          <button id="checkMicrophoneButton">Allow microphone</button>
-          <p class="hint">Permission check only. Audio is not recorded or transmitted.</p>
-        </article>
 
         <article class="panel">
           <h3>Motion detection</h3>
@@ -183,8 +177,6 @@
       <h1 id="entryTitle">Enter a PIN</h1>
       <p id="countdownMessage">Time remaining: <strong id="countdownDisplay">30</strong> seconds</p>
       <input id="entryPin" type="password" inputmode="none" autocomplete="off" placeholder="Use the keypad" readonly>
-      <button id="speakPinButton" type="button" class="secondary">Speak PIN</button>
-      <p id="voicePinStatus" class="muted" aria-live="polite">Or speak your PIN after pressing Speak PIN.</p>
       <div class="pin-pad" data-pin-pad="entryPin" aria-label="Entry PIN keypad">
         <button type="button" data-key="1">1</button><button type="button" data-key="2">2</button><button type="button" data-key="3">3</button>
         <button type="button" data-key="4">4</button><button type="button" data-key="5">5</button><button type="button" data-key="6">6</button>
