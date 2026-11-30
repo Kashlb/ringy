@@ -436,8 +436,11 @@ function requestDisarmAuthentication() {
   $("entryPin").value = "";
   $("entryMessage").textContent = "";
   $("alarmSirenImage").hidden = true;
-  $("voicePinStatus").textContent = "Press Speak PIN, then say each digit.";
+  $("voicePinStatus").textContent = "Starting voice PIN listening...";
   $("entryPin").focus();
+  // This function is called directly from the user's Disarm button click,
+  // giving the browser the best chance to allow speech recognition to start.
+  startVoicePin();
 }
 
 $("disarmButton").addEventListener("click", requestDisarmAuthentication);
