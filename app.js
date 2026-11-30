@@ -91,6 +91,7 @@ function playTone(frequency, duration = 0.12, type = "sine", volume = 0.045, del
   try {
     const ctx = getSoundContext();
     if (!ctx) return;
+    volume *= Math.max(0.1, Math.min(1, Number(data.settings?.volume || 75) / 100));
     const oscillator = ctx.createOscillator();
     const gain = ctx.createGain();
     const start = ctx.currentTime + delay;
@@ -631,10 +632,12 @@ async function startFaceRecognitionDemo() {
           $("faceStatus").textContent = "No face currently visible.";
           return;
         }
-        const distance = faceapi.euclideanDistance(data.faceDescriptor, current.descriptor);
-        const faceMatch = (Array.isArray(data.faceDescriptor) && data.faceDescriptor.length === 128 && distance < 0.48)
-        ? (data.displayName || "Master user")
-        : data.pins.find(person => Array.isArray(person.faceDescriptor) && person.faceDescriptor.length === 128 &&
+        const masterFaceMatches = Array.isArray(data.faceDescriptor) &&
+          data.faceDescriptor.length === 128 &&
+          faceapi.euclideanDistance(data.faceDescriptor, current.descriptor) < 0.48;
+        const faceMatch = masterFaceMatches
+          ? (data.displayName || "Master user")
+          : data.pins.find(person => Array.isArray(person.faceDescriptor) && person.faceDescriptor.length === 128 &&
             faceapi.euclideanDistance(person.faceDescriptor, current.descriptor) < 0.48)?.memberName;
         if (faceMatch) {
           stopFaceRecognitionDemo();
