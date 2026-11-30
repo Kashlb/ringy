@@ -20,9 +20,6 @@ let faceCheckTimer = null;
 let faceModelsReady = false;
 let soundContext = null;
 let eventSnapshots = [];
-let microphoneReady = false;
-let voicePinWanted = false;
-let voicePinRestartTimer = null;
 
 const loginPanel = $("loginPanel");
 const dashboard = $("dashboard");
@@ -367,7 +364,6 @@ $("logoutButton").addEventListener("click", () => {
 
 $("armButton").addEventListener("click", () => {
   getSoundContext(); // Unlock browser audio from this user click for the later arm chime.
-  if (!requireMicrophonePermission()) return;
   if (!cameraStream) {
     alert("Start the camera preview before arming Ringy.");
     return;
@@ -404,7 +400,6 @@ $("armButton").addEventListener("click", () => {
 
 $("armNowButton").addEventListener("click", () => {
   getSoundContext();
-  if (!requireMicrophonePermission()) return;
   if (!cameraStream) {
     alert("Start the camera preview before arming Ringy.");
     return;
@@ -441,11 +436,10 @@ function requestDisarmAuthentication() {
   $("entryPin").value = "";
   $("entryMessage").textContent = "";
   $("alarmSirenImage").hidden = true;
-  $("voicePinStatus").textContent = "Starting voice PIN listening...";
   $("entryPin").focus();
   // This function is called directly from the user's Disarm button click,
   // giving the browser the best chance to allow speech recognition to start.
-  startVoicePin();
+  
 }
 
 $("disarmButton").addEventListener("click", requestDisarmAuthentication);
@@ -695,46 +689,6 @@ $("stopCameraButton").addEventListener("click", () => {
   if (stopCamera()) logEvent("Camera preview stopped");
 });
 
-function requireMicrophonePermission() {
-  if (microphoneReady) return true;
-  alert("Please click Allow microphone before arming Ringy. This lets the browser request microphone access for voice PIN entry.");
-  $("microphoneStatus").textContent = "Microphone permission is required before arming.";
-  $("checkMicrophoneButton").focus();
-  return false;
-}
-
-$("checkMicrophoneButton").addEventListener("click", async () => {
-  const button = $("checkMicrophoneButton");
-  button.disabled = true;
-  button.textContent = "Checking...";
-  $("microphoneStatus").textContent = "Requesting permission...";
-  try {
-    if (!navigator.mediaDevices?.getUserMedia) throw new Error("Microphone access requires a supported browser and HTTPS.");
-    const stream = await navigator.mediaDevices.getUserMedia({ audio: true, video: false });
-    stream.getTracks().forEach(track => track.stop());
-    microphoneReady = true;
-    $("armButton").disabled = false;
-    $("armNowButton").disabled = false;
-    $("microphoneStatus").textContent = "Microphone allowed for this page. Voice PIN can start automatically when an entry prompt appears.";
-    logEvent("Microphone permission checked");
-  } catch (error) {
-    console.error(error);
-    microphoneReady = false;
-    $("armButton").disabled = true;
-    $("armNowButton").disabled = true;
-    const reasons = {
-      NotAllowedError: "Permission denied. Allow microphone access in browser settings.",
-      NotFoundError: "No microphone was found.",
-      NotReadableError: "Microphone is busy or unavailable.",
-      SecurityError: "Browser security settings blocked microphone access."
-    };
-    $("microphoneStatus").textContent = reasons[error.name] || error.message;
-  } finally {
-    button.disabled = false;
-    button.textContent = "Allow microphone";
-  }
-});
-
 function startMotionDemo() {
   if (motionTimer) clearInterval(motionTimer);
   const canvas = document.createElement("canvas");
@@ -780,7 +734,7 @@ function beginEntryCountdown() {
   // Clear any stale interval before starting a fresh entry countdown.
   if (countdownTimer) clearInterval(countdownTimer);
   countdownTimer = null;
-  stopVoicePin();
+  
 
   let seconds = Number($("countdownSeconds").value);
   if (!Number.isFinite(seconds) || seconds < 5 || seconds > 120) seconds = 30;
@@ -794,8 +748,7 @@ function beginEntryCountdown() {
   $("entryTitle").textContent = "Enter your PIN";
   $("countdownMessage").textContent = "Say your PIN or enter it below. Listening starts automatically.";
   $("alarmSirenImage").hidden = true;
-  $("voicePinStatus").textContent = "Starting voice PIN listening...";
-  startVoicePin();
+  
 
   const updateCountdown = () => {
     if (!armed) {
@@ -809,7 +762,7 @@ function beginEntryCountdown() {
     alarmTriggered = true;
     clearInterval(countdownTimer);
     countdownTimer = null;
-    stopVoicePin();
+    
     $("entryTitle").textContent = "ALARM SET OFF";
     $("countdownMessage").textContent = "Alarm chime playing 100 times.";
     $("alarmSirenImage").hidden = false;
@@ -834,134 +787,14 @@ $("testCountdownButton").addEventListener("click", () => {
 });
 
 function stopCountdown() {
-  stopVoicePin();
+  
   if (countdownTimer) clearInterval(countdownTimer);
   countdownTimer = null;
   $("entryOverlay").hidden = true;
 }
 
-let voicePinRecognition = null;
-
-function spokenPinDigits(transcript) {
-  const words = {
-    zero:"0", oh:"0", one:"1", two:"2", to:"2", too:"2", three:"3",
-    four:"4", for:"4", five:"5", six:"6", seven:"7", eight:"8", ate:"8", nine:"9"
-  };
-  const tokens = transcript.toLowerCase().replace(/[^a-z0-9 ]/g, " ").split(/\s+/).filter(Boolean);
-  let digits = "";
-  for (const token of tokens) {
-    if (/^\d+$/.test(token)) digits += token;
-    else if (Object.prototype.hasOwnProperty.call(words, token)) digits += words[token];
-  }
-  return digits;
-}
-
-function stopVoicePin() {
-  voicePinWanted = false;
-  if (voicePinRestartTimer) clearTimeout(voicePinRestartTimer);
-  voicePinRestartTimer = null;
-  if (voicePinRecognition) {
-    const oldRecognition = voicePinRecognition;
-    voicePinRecognition = null;
-    oldRecognition.onresult = null;
-    oldRecognition.onerror = null;
-    oldRecognition.onend = null;
-    try { oldRecognition.stop(); } catch (_) {}
-  }
-  const status = $("voicePinStatus");
-  if (status) status.textContent = "Voice entry is off.";
-  const button = $("speakPinButton");
-  if (button) {
-    button.disabled = false;
-    button.textContent = "Speak PIN";
-  }
-}
-
-function launchVoicePinRecognition() {
-  const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
-  if (!SpeechRecognition || !voicePinWanted || !microphoneReady) return;
-  const recognition = new SpeechRecognition();
-  voicePinRecognition = recognition;
-  recognition.lang = "en-US";
-  recognition.continuous = false;
-  recognition.interimResults = false;
-  $("speakPinButton").disabled = true;
-  $("speakPinButton").textContent = "Listening...";
-  $("voicePinStatus").textContent = "Listening. Say each PIN digit clearly.";
-  recognition.onresult = async event => {
-    if (voicePinRecognition !== recognition || !voicePinWanted) return;
-    const transcript = event.results?.[0]?.[0]?.transcript || "";
-    const digits = spokenPinDigits(transcript);
-    if (digits.length < 4 || digits.length > 12) {
-      $("voicePinStatus").textContent = "I couldn't hear a 4–12 digit PIN. Listening will restart; you can also use the keypad.";
-      voicePinRecognition = null;
-      try { recognition.stop(); } catch (_) {}
-      if (voicePinWanted) {
-        voicePinRestartTimer = setTimeout(launchVoicePinRecognition, 700);
-      }
-      return;
-    }
-    $("entryPin").value = digits;
-    $("voicePinStatus").textContent = "PIN heard. Checking it...";
-    stopVoicePin();
-    await checkEntryPin();
-  };
-  recognition.onerror = event => {
-    if (voicePinRecognition !== recognition) return;
-    voicePinRecognition = null;
-    const denied = event.error === "not-allowed" || event.error === "service-not-allowed";
-    $("voicePinStatus").textContent = denied
-      ? "Browser speech recognition was blocked. Check microphone permission or use the keypad."
-      : "Voice listening paused (" + event.error + "). It will try again; keypad is also available.";
-    try { recognition.stop(); } catch (_) {}
-    if (voicePinWanted && !denied) {
-      voicePinRestartTimer = setTimeout(launchVoicePinRecognition, 900);
-    } else {
-      voicePinWanted = false;
-      $("speakPinButton").disabled = false;
-      $("speakPinButton").textContent = "Speak PIN";
-    }
-  };
-  recognition.onend = () => {
-    if (voicePinRecognition !== recognition) return;
-    voicePinRecognition = null;
-    if (voicePinWanted && !$("entryOverlay").hidden && (armed || $("entryTitle").textContent === "Disarm Ringy")) {
-      $("voicePinStatus").textContent = "Restarting voice listening...";
-      voicePinRestartTimer = setTimeout(launchVoicePinRecognition, 500);
-    } else {
-      $("speakPinButton").disabled = false;
-      $("speakPinButton").textContent = "Speak PIN";
-      if (voicePinWanted) $("voicePinStatus").textContent = "Voice listening stopped. Press Speak PIN to try again.";
-    }
-  };
-  try {
-    recognition.start();
-  } catch (error) {
-    voicePinRecognition = null;
-    $("voicePinStatus").textContent = "Could not start voice entry. Use the keypad or press Speak PIN to retry.";
-    $("speakPinButton").disabled = false;
-    $("speakPinButton").textContent = "Speak PIN";
-    voicePinWanted = false;
-  }
-}
-
-async function startVoicePin() {
-  const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
-  if (!SpeechRecognition) {
-    $("voicePinStatus").textContent = "Voice PIN is not supported in this browser. Use the keypad instead.";
-    return;
-  }
-  if (!microphoneReady) {
-    $("voicePinStatus").textContent = "Allow microphone before arming to use automatic voice PIN.";
-    return;
-  }
-  stopVoicePin();
-  voicePinWanted = true;
-  launchVoicePinRecognition();
-}
-
 async function checkEntryPin() {
-  stopVoicePin();
+  
   const pin = $("entryPin").value.trim();
   if (!validPin(pin)) {
     message($("entryMessage"), "Enter a 4–12 digit PIN.", true);
@@ -987,7 +820,7 @@ async function checkEntryPin() {
   }
   if (!valid) {
     message($("entryMessage"), "Incorrect or inactive PIN.", true);
-    if (armed && !$("entryOverlay").hidden) startVoicePin();
+    if (armed && !$("entryOverlay").hidden) 
     return;
   }
   stopCountdown();
@@ -1135,9 +968,6 @@ document.addEventListener("visibilitychange", () => {
 
 updateLoginText();
 restoreExtendedSettings();
-$("armButton").disabled = true;
-$("armNowButton").disabled = true;
-$("checkMicrophoneButton").textContent = "Allow microphone";
 showDashboard(false);
 $("connectionStatus").textContent = "Local browser mode";
 console.log("Ringy loaded.");
