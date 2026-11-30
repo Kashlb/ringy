@@ -993,26 +993,37 @@ let alarmChimeTimer = null;
 let alarmChimeCount = 0;
 
 function playDemoAlert() {
-  // Play each chime separately so the browser does not need to queue
-  // a minute of audio nodes at once. Disarming cancels the sequence.
-  if (alarmChimeTimer) clearInterval(alarmChimeTimer);
-  alarmChimeCount = 0;
-  const playNextChime = () => {
-    if (alarmChimeCount >= 10000000000) {
-      clearInterval(alarmChimeTimer);
-      alarmChimeTimer = null;
-      return;
-    }
-    playTone(740, 0.32, "sine", 0.075);
-    playTone(980, 0.42, "sine", 0.075, 0.28);
-    alarmChimeCount++;
-    if (alarmChimeCount >= 10000000000) {
-      clearInterval(alarmChimeTimer);
-      alarmChimeTimer = null;
-    }
-  };
-  playNextChime();
-  alarmChimeTimer = setInterval(playNextChime, 780);
+  // A synthesized, pulsing two-way siren tone (no external audio file).
+  // The browser can keep playing it only while this page remains active.
+  stopAlarm();
+  try {
+    alarmContext = getSoundContext();
+    if (!alarmContext) return;
+    const now = alarmContext.currentTime;
+    alarmOscillator = alarmContext.createOscillator();
+    const gain = alarmContext.createGain();
+    const volume = Math.max(0.1, Math.min(1, Number(data.settings?.volume || 75) / 100));
+    alarmOscillator.type = "sawtooth";
+    alarmOscillator.frequency.setValueAtTime(680, now);
+    gain.gain.setValueAtTime(0.0001, now);
+    gain.gain.linearRampToValueAtTime(0.065 * volume, now + 0.08);
+    alarmOscillator.connect(gain);
+    gain.connect(alarmContext.destination);
+    alarmOscillator.start(now);
+
+    const sweep = () => {
+      if (!alarmOscillator || !alarmContext || alarmContext.state === "closed") return;
+      const t = alarmContext.currentTime;
+      alarmOscillator.frequency.cancelScheduledValues(t);
+      alarmOscillator.frequency.setValueAtTime(680, t);
+      alarmOscillator.frequency.linearRampToValueAtTime(1250, t + 0.58);
+      alarmOscillator.frequency.linearRampToValueAtTime(680, t + 1.16);
+    };
+    sweep();
+    alarmChimeTimer = setInterval(sweep, 1160);
+  } catch (error) {
+    console.warn("Alarm sound unavailable:", error);
+  }
 }
 
 function stopAlarm() {
