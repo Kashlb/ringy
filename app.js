@@ -296,6 +296,7 @@ $("loginButton").addEventListener("click", async () => {
         return;
       }
       $("masterPin").value = "";
+      saveData();
       showDashboard(true);
       speakWelcomeHome();
       logEvent("Dashboard unlocked");
@@ -312,6 +313,7 @@ $("loginButton").addEventListener("click", async () => {
 });
 
 function updateLoginText() {
+  $("displayName").value = data.displayName || "";
   $("loginTitle").textContent = data.masterHash ? "Welcome back" : "Welcome to Ringy";
   $("loginDescription").textContent = data.masterHash
     ? "Enter your master PIN to unlock this browser."
