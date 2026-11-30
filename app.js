@@ -657,6 +657,9 @@ async function startCamera() {
     await cameraPreview.play();
     $("cameraStatus").textContent = "Local camera preview active";
     $("motionStatus").textContent = "Camera ready; system is disarmed";
+    // Enable both arm controls only after the camera is actually ready.
+    $("armButton").disabled = false;
+    $("armNowButton").disabled = false;
     startMotionDemo();
     logEvent("Camera preview started");
   } catch (error) {
@@ -676,6 +679,8 @@ function stopCamera() {
   if (cameraStream) cameraStream.getTracks().forEach(track => track.stop());
   cameraStream = null;
   cameraPreview.srcObject = null;
+  $("armButton").disabled = true;
+  $("armNowButton").disabled = true;
   if (motionTimer) clearInterval(motionTimer);
   motionTimer = null;
   previousFrame = null;
