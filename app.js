@@ -730,6 +730,19 @@ function startMotionDemo() {
 
 function beginEntryCountdown() {
   if (!armed) return;
+  // Recover the timer element if an older cached page script removed it.
+  if (!$("countdownDisplay")) {
+    const timer = document.createElement("strong");
+    timer.id = "countdownDisplay";
+    timer.textContent = "30";
+    const timerBox = document.createElement("p");
+    timerBox.className = "entry-countdown";
+    timerBox.append(timer);
+    const label = document.createElement("span");
+    label.textContent = "seconds remaining";
+    timerBox.append(label);
+    $("countdownMessage").insertAdjacentElement("afterend", timerBox);
+  }
   // Clear any stale interval before starting a fresh entry countdown.
   if (countdownTimer) clearInterval(countdownTimer);
   countdownTimer = null;
@@ -827,7 +840,8 @@ async function checkEntryPin() {
   motionActive = false;
   setArmed(false);
   $("entryTitle").textContent = "Enter a PIN";
-  $("countdownMessage").textContent = "Time remaining: ";
+  $("countdownMessage").textContent = "Enter your PIN or use enrolled face unlock.";
+  $("countdownDisplay").textContent = "";
   $("alarmSirenImage").hidden = true;
   message($("entryMessage"), "PIN accepted.");
   speakWelcomeHome();
