@@ -37,15 +37,13 @@ function loadData() {
         pins: Array.isArray(saved.pins) ? saved.pins : [],
         activity: Array.isArray(saved.activity) ? saved.activity : [],
         faceDescriptor: Array.isArray(saved.faceDescriptor) ? saved.faceDescriptor : [],
-        settings: saved.settings || {},
-        schedule: saved.schedule || {},
-        emergency: saved.emergency || {}
+        settings: { mode: saved.settings?.mode || "away" }
       };
     }
   } catch (error) {
     console.warn("Could not read Ringy browser data:", error);
   }
-  return { version: 1, masterHash: "", masterSalt: "", displayName: "", pins: [], activity: [], faceDescriptor: [], settings: {}, schedule: {}, emergency: {} };
+  return { version: 1, masterHash: "", masterSalt: "", displayName: "", pins: [], activity: [], faceDescriptor: [], settings: { mode: "away" } };
 }
 
 function saveData() {
@@ -180,22 +178,7 @@ function showDashboard(show) {
   $("connectionStatus").textContent = show ? "Local browser mode" : "Locked";
 }
 
-function notifyRingy(event) {
-  const feed = $("notificationFeed");
-  if (feed) {
-    const item = document.createElement("div");
-    item.className = "log-entry";
-    item.textContent = new Date().toLocaleTimeString() + " — " + event;
-    feed.prepend(item);
-    while (feed.children.length > 12) feed.lastChild.remove();
-  }
-  if ("Notification" in window && Notification.permission === "granted") {
-    try { new Notification("Ringy", { body: event }); } catch (_) {}
-  }
-}
-
 function logEvent(event) {
-  if (/ALARM|motion detected|disarmed by/i.test(event)) notifyRingy(event);
   data.activity.unshift({ event, timestamp: Date.now() });
   data.activity = data.activity.slice(0, 60);
   saveData();
@@ -667,8 +650,7 @@ async function startCamera() {
   }
   try {
     $("cameraStatus").textContent = "Requesting camera permission...";
-    const selectedCamera = $("cameraDevice")?.value;
-    cameraStream = await navigator.mediaDevices.getUserMedia({ video: selectedCamera ? { deviceId: { exact: selectedCamera } } : true, audio: false });
+    cameraStream = await navigator.mediaDevices.getUserMedia({ video: true, audio: false });
     cameraPreview.srcObject = cameraStream;
     await cameraPreview.play();
     $("cameraStatus").textContent = "Local camera preview active";
@@ -1078,39 +1060,9 @@ restoreExtendedSettings();
 showDashboard(false);
 $("connectionStatus").textContent = "Local browser mode";
 console.log("Ringy loaded.");
-/* Ringy extended dashboard features */
-let scheduleTimer = null;
-function applyTheme(theme) {
-  document.body.dataset.theme = theme || "midnight";
-}
-function refreshCameraList() {
-  const select = $("cameraDevice");
-  if (!navigator.mediaDevices?.enumerateDevices) return;
-  navigator.mediaDevices.enumerateDevices().then(devices => {
-    const current = select.value;
-    select.replaceChildren(new Option("Default camera", ""));
-    devices.filter(d => d.kind === "videoinput").forEach((device, i) => {
-      select.add(new Option(device.label || "Camera " + (i + 1), device.deviceId));
-    });
-    if ([...select.options].some(o => o.value === current)) select.value = current;
-  }).catch(() => {});
-}
-$("refreshCamerasButton").addEventListener("click", refreshCameraList);
-$("cameraDevice").addEventListener("change", () => {
-  if (cameraStream && !armed) {
-    stopCamera();
-    startCamera();
-  } else if (armed) {
-    $("cameraStatus").textContent = "Camera selection saved for next start. Disarm before switching.";
-  }
-});
-$("enableNotificationsButton").addEventListener("click", async () => {
-  if (!("Notification" in window)) { $("notificationStatus").textContent = "This browser does not support notifications."; return; }
-  const permission = await Notification.requestPermission();
-  $("notificationStatus").textContent = permission === "granted" ? "Browser notifications enabled." : "Notifications not enabled.";
-  if (permission === "granted") notifyRingy("Notifications are enabled.");
-});
+/* Security mode selector */
 $("securityMode").addEventListener("change", event => {
+  data.settings = data.settings || {};
   data.settings.mode = event.target.value;
   saveData();
   $("modeDescription").textContent = event.target.options[event.target.selectedIndex].text;
@@ -1120,76 +1072,5 @@ $("securityMode").addEventListener("change", event => {
   }
   logEvent("Security mode changed to " + event.target.value);
 });
-$("saveScheduleButton").addEventListener("click", () => {
-  data.schedule = { time: $("scheduleTime").value, enabled: $("scheduleEnabled").checked };
-  saveData();
-  $("scheduleStatus").textContent = data.schedule.enabled ? "Daily schedule saved. It runs while Ringy is open." : "Automatic schedule disabled.";
-  logEvent("Automatic arming schedule updated");
-});
-function checkSchedule() {
-  if (!data.schedule?.enabled || !data.schedule.time || armed || armingTimer || !cameraStream) return;
-  const now = new Date();
-  const today = now.toDateString();
-  const last = localStorage.getItem("ringy_last_scheduled_arm");
-  if (now.toTimeString().slice(0,5) === data.schedule.time && last !== today) {
-    localStorage.setItem("ringy_last_scheduled_arm", today);
-    setArmed(true);
-    logEvent("Ringy automatically armed by daily schedule");
-  }
-}
-$("saveSettingsButton").addEventListener("click", () => {
-  data.settings.theme = $("themeSelect").value;
-  data.settings.volume = Number($("alarmVolume").value);
-  data.settings.voiceWelcome = $("voiceWelcomeEnabled").checked;
-  saveData();
-  applyTheme(data.settings.theme);
-  logEvent("Dashboard settings saved");
-});
-$("saveEmergencyButton").addEventListener("click", () => {
-  data.emergency = {
-    name: $("emergencyContactName").value.trim().slice(0,50),
-    phone: $("emergencyContactPhone").value.trim().slice(0,30),
-    notes: $("emergencyNotes").value.trim().slice(0,500)
-  };
-  saveData();
-  $("emergencyStatus").textContent = "Emergency information saved in this browser.";
-  logEvent("Emergency information updated");
-});
-function refreshSystemHealth() {
-  const checks = [
-    ["Camera API", Boolean(navigator.mediaDevices?.getUserMedia)],
-    ["Camera active", Boolean(cameraStream)],
-    ["Motion monitor", Boolean(motionTimer)],
-    ["Face library", Boolean(window.faceapi)],
-    ["Face profiles", Boolean(data.faceDescriptor?.length || data.pins.some(p => p.faceDescriptor?.length))],
-    ["Notifications", !("Notification" in window) || Notification.permission === "granted"],
-    ["Page visible", !document.hidden],
-    ["Internet", navigator.onLine]
-  ];
-  const list = $("systemHealth");
-  list.replaceChildren();
-  checks.forEach(([name, ok]) => {
-    const line = document.createElement("div");
-    line.className = "log-entry";
-    line.textContent = (ok ? "✓ " : "• ") + name + ": " + (ok ? "Ready" : "Not active / unavailable");
-    list.appendChild(line);
-  });
-}
-$("refreshHealthButton").addEventListener("click", refreshSystemHealth);
-function restoreExtendedSettings() {
-  $("securityMode").value = data.settings?.mode || "away";
-  $("modeDescription").textContent = $("securityMode").selectedOptions[0].text;
-  $("themeSelect").value = data.settings?.theme || "midnight";
-  $("alarmVolume").value = data.settings?.volume || 75;
-  $("voiceWelcomeEnabled").checked = data.settings?.voiceWelcome !== false;
-  $("scheduleTime").value = data.schedule?.time || "";
-  $("scheduleEnabled").checked = Boolean(data.schedule?.enabled);
-  $("emergencyContactName").value = data.emergency?.name || "";
-  $("emergencyContactPhone").value = data.emergency?.phone || "";
-  $("emergencyNotes").value = data.emergency?.notes || "";
-  if ("Notification" in window) $("notificationStatus").textContent = Notification.permission === "granted" ? "Browser notifications enabled." : "Browser notifications are not enabled.";
-  applyTheme(data.settings?.theme || "midnight");
-  refreshSystemHealth();
-}
-setInterval(checkSchedule, 15000);
-setInterval(refreshSystemHealth, 30000);
+$("securityMode").value = data.settings?.mode || "away";
+$("modeDescription").textContent = $("securityMode").selectedOptions[0].text;
