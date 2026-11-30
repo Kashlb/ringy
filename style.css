@@ -427,3 +427,47 @@ body.camera-fullscreen #entryOverlay {
 .alarm-siren-image[hidden] {
   display: none;
 }
+
+
+/* Keep the PIN overlay scrollable on short screens and when the keypad is tall. */
+.overlay {
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  place-items: start center;
+  -webkit-overflow-scrolling: touch;
+}
+
+.entry-box {
+  margin: auto 0;
+  flex-shrink: 0;
+}
+
+@media (max-height: 760px) {
+  .entry-box {
+    padding: 18px;
+  }
+
+  .alarm-siren-image {
+    width: 88px;
+    height: 88px;
+    margin-bottom: 8px;
+  }
+
+  .entry-countdown {
+    margin: 6px 0 10px;
+  }
+
+  .entry-countdown strong {
+    font-size: clamp(2.5rem, 10vh, 4rem);
+  }
+
+  .pin-pad {
+    gap: 7px;
+    margin: 10px auto;
+    padding: 10px;
+  }
+
+  .pin-pad button {
+    min-height: 44px;
+  }
+}
