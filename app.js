@@ -431,13 +431,11 @@ function requestDisarmAuthentication() {
   $("entryOverlay").hidden = false;
   $("entryTitle").textContent = "Disarm Ringy";
   $("countdownMessage").textContent = "Enter your PIN or use enrolled face unlock.";
+  $("countdownDisplay").textContent = "";
   $("entryPin").value = "";
   $("entryMessage").textContent = "";
   $("alarmSirenImage").hidden = true;
   $("entryPin").focus();
-  // This function is called directly from the user's Disarm button click,
-  // giving the browser the best chance to allow speech recognition to start.
-  
 }
 
 $("disarmButton").addEventListener("click", requestDisarmAuthentication);
@@ -550,7 +548,7 @@ $("faceEntryButton").addEventListener("click", async () => {
       motionActive = false;
       setArmed(false);
       $("entryTitle").textContent = "Enter a PIN";
-      $("countdownMessage").textContent = "Time remaining: ";
+      $("countdownMessage").textContent = "Enter your PIN or use enrolled face unlock.";
       $("alarmSirenImage").hidden = true;
       $("entryMessage").textContent = "Face matched. Ringy disarmed.";
       speakWelcomeHome();
@@ -747,7 +745,7 @@ function beginEntryCountdown() {
   $("entryMessage").textContent = "";
   $("countdownDisplay").textContent = String(seconds);
   $("entryTitle").textContent = "Enter your PIN";
-  $("countdownMessage").textContent = "Say your PIN or enter it below. Listening starts automatically.";
+  $("countdownMessage").textContent = "Enter your PIN or use enrolled face unlock before the countdown ends.";
   $("alarmSirenImage").hidden = true;
   
 
@@ -765,7 +763,7 @@ function beginEntryCountdown() {
     countdownTimer = null;
     
     $("entryTitle").textContent = "ALARM SET OFF";
-    $("countdownMessage").textContent = "Alarm chime playing 100 times.";
+    $("countdownMessage").textContent = "Entry time expired. Alarm is sounding.";
     $("alarmSirenImage").hidden = false;
     $("entryOverlay").hidden = false;
     captureEventSnapshot("Alarm triggered");
