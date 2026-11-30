@@ -53,8 +53,8 @@
       </section>
 
       <div class="controls">
-        <button id="armButton">Arm Ringy</button>
-        <button id="armNowButton" class="secondary" type="button">Arm now (skip 10-second exit delay)</button>
+        <button id="armButton" disabled>Arm Ringy</button>
+        <button id="armNowButton" class="secondary" type="button" disabled>Arm now (skip 10-second exit delay)</button>
         <button id="disarmButton" class="secondary">Disarm Ringy</button>
       </div>
 
@@ -76,7 +76,7 @@
         <article class="panel">
           <h3>Microphone permission</h3>
           <p id="microphoneStatus">Permission not checked</p>
-          <button id="checkMicrophoneButton">Check microphone</button>
+          <button id="checkMicrophoneButton">Allow microphone</button>
           <p class="hint">Permission check only. Audio is not recorded or transmitted.</p>
         </article>
 
@@ -159,6 +159,8 @@
         <label for="countdownSeconds">Countdown seconds (5–120)</label>
         <input id="countdownSeconds" type="number" min="5" max="120" value="30">
         <p class="hint">When Ringy is armed and motion is detected, it displays a local PIN prompt.</p>
+        <button id="testCountdownButton" class="secondary" type="button">Test entry countdown</button>
+        <p class="hint">Use this to verify the countdown without waiting for motion detection. It only works while Ringy is armed.</p>
       </section>
 
       <section class="panel">
