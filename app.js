@@ -757,38 +757,52 @@ function startMotionDemo() {
 }
 
 function beginEntryCountdown() {
-  if (!armed || countdownTimer) return;
+  if (!armed) return;
+  // Clear any stale interval before starting a fresh entry countdown.
+  if (countdownTimer) clearInterval(countdownTimer);
+  countdownTimer = null;
   stopVoicePin();
-  let remaining = Number($("countdownSeconds").value);
-  if (!Number.isFinite(remaining) || remaining < 5 || remaining > 120) remaining = 30;
+
+  let seconds = Number($("countdownSeconds").value);
+  if (!Number.isFinite(seconds) || seconds < 5 || seconds > 120) seconds = 30;
+  const deadline = Date.now() + seconds * 1000;
+  let alarmTriggered = false;
+
   $("entryOverlay").hidden = false;
   $("entryPin").value = "";
   $("entryMessage").textContent = "";
-  $("countdownDisplay").textContent = remaining;
+  $("countdownDisplay").textContent = String(seconds);
   $("entryTitle").textContent = "Enter your PIN";
   $("countdownMessage").textContent = "Say your PIN or enter it below. Listening starts automatically.";
   $("alarmSirenImage").hidden = true;
   $("voicePinStatus").textContent = "Starting voice PIN listening...";
   startVoicePin();
-  countdownTimer = setInterval(() => {
-    remaining--;
-    $("countdownDisplay").textContent = remaining;
-    if (remaining <= 0) {
+
+  const updateCountdown = () => {
+    if (!armed) {
       stopCountdown();
-      $("entryTitle").textContent = "ALARM SET OFF";
-      $("countdownMessage").textContent = "Alarm chime playing 100 times.";
-      $("alarmSirenImage").hidden = false;
-      captureEventSnapshot("Alarm triggered");
-      playDemoAlert();
-      $("entryOverlay").hidden = false;
-      $("alarmSirenImage").hidden = false;
-      $("entryTitle").textContent = "ALARM SET OFF";
-      $("countdownMessage").textContent = "Alarm chime playing 100 times.";
-      $("motionStatus").textContent = "ALARM SET OFF — motion was detected and the entry countdown expired";
-      if (!voicePinRecognition) startVoicePin();
-      logEvent("ALARM SET OFF — motion was detected and the entry countdown expired");
+      return;
     }
-  }, 1000);
+    const remaining = Math.max(0, Math.ceil((deadline - Date.now()) / 1000));
+    $("countdownDisplay").textContent = String(remaining);
+    if (remaining > 0 || alarmTriggered) return;
+
+    alarmTriggered = true;
+    clearInterval(countdownTimer);
+    countdownTimer = null;
+    stopVoicePin();
+    $("entryTitle").textContent = "ALARM SET OFF";
+    $("countdownMessage").textContent = "Alarm chime playing 100 times.";
+    $("alarmSirenImage").hidden = false;
+    $("entryOverlay").hidden = false;
+    captureEventSnapshot("Alarm triggered");
+    playDemoAlert();
+    $("motionStatus").textContent = "ALARM SET OFF — motion was detected and the entry countdown expired";
+    logEvent("ALARM SET OFF — motion was detected and the entry countdown expired");
+  };
+
+  updateCountdown();
+  countdownTimer = setInterval(updateCountdown, 200);
 }
 
 function stopCountdown() {
