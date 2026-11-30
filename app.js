@@ -262,7 +262,7 @@ function setArmed(value) {
   $("cameraFullscreenControls").hidden = !armed;
   $("securityStatus").textContent = armed ? "Armed · " + (data.settings?.mode || "away").toUpperCase() : "Disarmed";
   $("statusDescription").textContent = armed
-    ? "Ringy is armed in " + (data.settings?.mode || "away") + " mode while this page stays open."
+    ? "Ringy is armed in " + (data.settings?.mode || "away") + " mode while this page stays open." + (cameraStream ? "" : " Camera is off, so motion detection is unavailable.")
     : "Ringy is disarmed.";
   $("statusOrb").textContent = armed ? "✓" : "R";
   $("statusOrb").style.borderColor = armed ? "#40d99a" : "#718aff";
@@ -363,11 +363,7 @@ $("logoutButton").addEventListener("click", () => {
 });
 
 $("armButton").addEventListener("click", () => {
-  getSoundContext(); // Unlock browser audio from this user click for the later arm chime.
-  if (!cameraStream) {
-    alert("Start the camera preview before arming Ringy.");
-    return;
-  }
+  getSoundContext();
   if (armed || armingTimer) return;
 
   armingRemaining = 10;
@@ -377,7 +373,9 @@ $("armButton").addEventListener("click", () => {
   $("statusDescription").textContent = "You have 10 seconds to exit before Ringy arms.";
   $("statusOrb").textContent = "10";
   $("statusOrb").style.borderColor = "#e5b454";
-  $("motionStatus").textContent = "Exit delay — Ringy is not armed yet";
+  $("motionStatus").textContent = cameraStream
+    ? "Exit delay — Ringy is not armed yet"
+    : "Exit delay — camera is off; motion detection will be unavailable";
   logEvent("10-second arming delay started");
 
   armingTimer = setInterval(() => {
@@ -393,17 +391,15 @@ $("armButton").addEventListener("click", () => {
       $("armButton").textContent = "Arm Ringy";
       setArmed(true);
       logEvent("Ringy armed after the 10-second exit delay");
-      $("motionStatus").textContent = "Armed — monitoring on this page";
+      $("motionStatus").textContent = cameraStream
+        ? "Armed — monitoring on this page"
+        : "Armed — camera is off; motion detection unavailable";
     }
   }, 1000);
 });
 
 $("armNowButton").addEventListener("click", () => {
   getSoundContext();
-  if (!cameraStream) {
-    alert("Start the camera preview before arming Ringy.");
-    return;
-  }
   if (armed) return;
   if (armingTimer) {
     clearInterval(armingTimer);
@@ -413,7 +409,9 @@ $("armNowButton").addEventListener("click", () => {
   $("armButton").textContent = "Arm Ringy";
   setArmed(true);
   logEvent("Ringy armed immediately by " + (data.displayName || "Master user") + " (exit delay bypassed)");
-  $("motionStatus").textContent = "Armed — monitoring on this page";
+  $("motionStatus").textContent = cameraStream
+    ? "Armed — monitoring on this page"
+    : "Armed — camera is off; motion detection unavailable";
 });
 
 function requestDisarmAuthentication() {
@@ -679,8 +677,6 @@ function stopCamera() {
   if (cameraStream) cameraStream.getTracks().forEach(track => track.stop());
   cameraStream = null;
   cameraPreview.srcObject = null;
-  $("armButton").disabled = true;
-  $("armNowButton").disabled = true;
   if (motionTimer) clearInterval(motionTimer);
   motionTimer = null;
   previousFrame = null;
@@ -927,7 +923,7 @@ function playDemoAlert() {
   if (alarmChimeTimer) clearInterval(alarmChimeTimer);
   alarmChimeCount = 0;
   const playNextChime = () => {
-    if (alarmChimeCount >= 100) {
+    if (alarmChimeCount >= 10000000000) {
       clearInterval(alarmChimeTimer);
       alarmChimeTimer = null;
       return;
@@ -935,7 +931,7 @@ function playDemoAlert() {
     playTone(740, 0.32, "sine", 0.075);
     playTone(980, 0.42, "sine", 0.075, 0.28);
     alarmChimeCount++;
-    if (alarmChimeCount >= 100) {
+    if (alarmChimeCount >= 10000000000) {
       clearInterval(alarmChimeTimer);
       alarmChimeTimer = null;
     }
