@@ -713,11 +713,15 @@ $("checkMicrophoneButton").addEventListener("click", async () => {
     const stream = await navigator.mediaDevices.getUserMedia({ audio: true, video: false });
     stream.getTracks().forEach(track => track.stop());
     microphoneReady = true;
+    $("armButton").disabled = false;
+    $("armNowButton").disabled = false;
     $("microphoneStatus").textContent = "Microphone allowed for this page. Voice PIN can start automatically when an entry prompt appears.";
     logEvent("Microphone permission checked");
   } catch (error) {
     console.error(error);
     microphoneReady = false;
+    $("armButton").disabled = true;
+    $("armNowButton").disabled = true;
     const reasons = {
       NotAllowedError: "Permission denied. Allow microphone access in browser settings.",
       NotFoundError: "No microphone was found.",
@@ -727,7 +731,7 @@ $("checkMicrophoneButton").addEventListener("click", async () => {
     $("microphoneStatus").textContent = reasons[error.name] || error.message;
   } finally {
     button.disabled = false;
-    button.textContent = "Check microphone";
+    button.textContent = "Allow microphone";
   }
 });
 
@@ -819,6 +823,15 @@ function beginEntryCountdown() {
   updateCountdown();
   countdownTimer = setInterval(updateCountdown, 200);
 }
+
+$("testCountdownButton").addEventListener("click", () => {
+  if (!armed) {
+    alert("Arm Ringy first, then use Test entry countdown.");
+    return;
+  }
+  logEvent("Entry countdown test started");
+  beginEntryCountdown();
+});
 
 function stopCountdown() {
   stopVoicePin();
@@ -974,6 +987,7 @@ async function checkEntryPin() {
   }
   if (!valid) {
     message($("entryMessage"), "Incorrect or inactive PIN.", true);
+    if (armed && !$("entryOverlay").hidden) startVoicePin();
     return;
   }
   stopCountdown();
@@ -1121,6 +1135,9 @@ document.addEventListener("visibilitychange", () => {
 
 updateLoginText();
 restoreExtendedSettings();
+$("armButton").disabled = true;
+$("armNowButton").disabled = true;
+$("checkMicrophoneButton").textContent = "Allow microphone";
 showDashboard(false);
 $("connectionStatus").textContent = "Local browser mode";
 console.log("Ringy loaded.");
