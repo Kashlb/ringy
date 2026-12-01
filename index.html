@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <meta name="theme-color" content="#0b1020">
   <title>Ringy</title>
-  <link rel="stylesheet" href="style.css?v=20261130-7">
+  <link rel="stylesheet" href="style.css?v=20261130-8">
 </head>
 <body>
   <header class="topbar">
@@ -82,7 +82,10 @@
         <article class="panel">
           <h3>Motion detection</h3>
           <p id="motionStatus">Waiting for camera</p>
-          <p class="hint">On-device visual-change detection may miss movement or react to lighting changes.</p>
+          <label for="motionSensitivity">Motion sensitivity: <strong id="motionSensitivityValue">6 / 10 — Medium</strong></label>
+          <input id="motionSensitivity" type="range" min="1" max="10" step="1" value="6">
+          <div class="hint" style="display:flex;justify-content:space-between"><span>1 · Less sensitive</span><span>10 · More sensitive</span></div>
+          <p class="hint">Higher sensitivity detects smaller visual changes but may cause more false alerts. Setting is saved in this browser.</p>
         </article>
 
         <article class="panel">
@@ -196,6 +199,6 @@
   </div>
 
   <script defer src="https://cdn.jsdelivr.net/npm/face-api.js@0.22.2/dist/face-api.min.js"></script>
-  <script src="app.js?v=20261130-7"></script>
+  <script src="app.js?v=20261130-8"></script>
 </body>
 </html>
