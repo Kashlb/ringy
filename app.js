@@ -993,52 +993,30 @@ let alarmChimeTimer = null;
 let alarmChimeCount = 0;
 
 function playDemoAlert() {
-  // A synthesized, pulsing two-way siren tone (no external audio file).
-  // The browser can keep playing it only while this page remains active.
+  // Repeat a short two-tone ding 100,000 times, or until Ringy is disarmed.
   stopAlarm();
-  try {
-    alarmContext = getSoundContext();
-    if (!alarmContext) return;
-    const now = alarmContext.currentTime;
-    alarmOscillator = alarmContext.createOscillator();
-    const gain = alarmContext.createGain();
-    const volume = Math.max(0.1, Math.min(1, Number(data.settings?.volume || 75) / 100));
-    alarmOscillator.type = "sawtooth";
-    alarmOscillator.frequency.setValueAtTime(680, now);
-    gain.gain.setValueAtTime(0.0001, now);
-    gain.gain.linearRampToValueAtTime(0.065 * volume, now + 0.08);
-    alarmOscillator.connect(gain);
-    gain.connect(alarmContext.destination);
-    alarmOscillator.start(now);
-
-    const sweep = () => {
-      if (!alarmOscillator || !alarmContext || alarmContext.state === "closed") return;
-      const t = alarmContext.currentTime;
-      alarmOscillator.frequency.cancelScheduledValues(t);
-      alarmOscillator.frequency.setValueAtTime(680, t);
-      alarmOscillator.frequency.linearRampToValueAtTime(1250, t + 0.58);
-      alarmOscillator.frequency.linearRampToValueAtTime(680, t + 1.16);
-    };
-    sweep();
-    alarmChimeTimer = setInterval(sweep, 1160);
-  } catch (error) {
-    console.warn("Alarm sound unavailable:", error);
-  }
+  const totalLoops = 100000;
+  const playDing = () => {
+    if (alarmChimeCount >= totalLoops) {
+      stopAlarm();
+      return;
+    }
+    alarmChimeCount++;
+    playTone(880, 0.18, "sine", 0.05);
+    playTone(660, 0.22, "sine", 0.05, 0.18);
+    if (alarmChimeCount >= totalLoops) {
+      stopAlarm();
+      return;
+    }
+    alarmChimeTimer = setTimeout(playDing, 650);
+  };
+  playDing();
 }
 
 function stopAlarm() {
-  if (alarmChimeTimer) clearInterval(alarmChimeTimer);
+  if (alarmChimeTimer) clearTimeout(alarmChimeTimer);
   alarmChimeTimer = null;
   alarmChimeCount = 0;
-  try {
-    if (alarmOscillator) {
-      alarmOscillator.stop();
-      alarmOscillator.disconnect();
-    }
-    if (alarmContext) alarmContext.close();
-  } catch (_) {}
-  alarmOscillator = null;
-  alarmContext = null;
 }
 
 window.addEventListener("online", () => {
