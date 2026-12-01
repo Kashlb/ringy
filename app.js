@@ -254,7 +254,10 @@ function setArmed(value) {
   const wasArmed = armed;
   if (!value) cancelArmingDelay();
   armed = value;
-  if (value && !wasArmed) playArmChime();
+  if (value && !wasArmed) {
+    previousFrame = null;
+    playArmChime();
+  }
   if (!value && wasArmed) playDisarmChime();
   if (value) startFaceRecognitionDemo();
   else stopFaceRecognitionDemo();
@@ -270,6 +273,7 @@ function setArmed(value) {
     stopCountdown();
     stopAlarm();
     motionActive = false;
+    previousFrame = null;
     $("motionStatus").textContent = cameraStream ? "Camera ready; system disarmed" : "Waiting for camera";
   }
 }
@@ -779,30 +783,41 @@ $("motionSensitivity").addEventListener("input", event => {
 function startMotionDemo() {
   if (motionTimer) clearInterval(motionTimer);
   const canvas = document.createElement("canvas");
-  canvas.width = 64;
-  canvas.height = 48;
+  canvas.width = 96;
+  canvas.height = 72;
   const context = canvas.getContext("2d", { willReadFrequently: true });
+  previousFrame = null;
   motionTimer = setInterval(() => {
     if (!cameraStream || cameraPreview.readyState < 2 || !armed) return;
     try {
       context.drawImage(cameraPreview, 0, 0, canvas.width, canvas.height);
-      const pixels = context.getImageData(0, 0, canvas.width, canvas.height).data;
-      if (!previousFrame) {
-        previousFrame = new Uint8ClampedArray(pixels);
+      const rgba = context.getImageData(0, 0, canvas.width, canvas.height).data;
+      const gray = new Uint8Array(canvas.width * canvas.height);
+      for (let source = 0, target = 0; source < rgba.length; source += 4, target++) {
+        gray[target] = Math.round(
+          rgba[source] * 0.299 + rgba[source + 1] * 0.587 + rgba[source + 2] * 0.114
+        );
+      }
+      if (!previousFrame || previousFrame.length !== gray.length) {
+        previousFrame = gray;
+        $("motionStatus").textContent = "Calibrating motion detection…";
         return;
       }
-      let changed = 0;
-      for (let i = 0; i < pixels.length; i += 4) {
-        const diff = Math.abs(pixels[i] - previousFrame[i]) +
-          Math.abs(pixels[i + 1] - previousFrame[i + 1]) +
-          Math.abs(pixels[i + 2] - previousFrame[i + 2]);
-        if (diff > 140) changed++;
-      }
-      previousFrame = new Uint8ClampedArray(pixels);
+
       const sensitivity = getMotionSensitivity();
-      const motionThreshold = Math.round(547 - sensitivity * 47);
-      if (changed > motionThreshold) {
-        $("motionStatus").textContent = "Motion detected";
+      // Higher settings react to smaller pixel changes and a smaller changed area.
+      const pixelChangeThreshold = Math.round(32 - (sensitivity - 1) * 2.4);
+      const changedRatioThreshold = 0.18 - (sensitivity - 1) * 0.015;
+      let changedPixels = 0;
+      for (let i = 0; i < gray.length; i++) {
+        if (Math.abs(gray[i] - previousFrame[i]) >= pixelChangeThreshold) changedPixels++;
+      }
+      previousFrame = gray;
+
+      const changedPercent = changedPixels / gray.length;
+      if (changedPercent >= changedRatioThreshold) {
+        $("motionStatus").textContent =
+          "Motion detected · " + Math.round(changedPercent * 100) + "% changed · sensitivity " + sensitivity + "/10";
         if (!motionActive && Date.now() - lastMotionTime > 5000) {
           motionActive = true;
           lastMotionTime = Date.now();
@@ -810,12 +825,14 @@ function startMotionDemo() {
           beginEntryCountdown();
         }
       } else if (!motionActive) {
-        $("motionStatus").textContent = "Armed; no major visual change";
+        $("motionStatus").textContent =
+          "Armed · no motion detected · sensitivity " + sensitivity + "/10";
       }
     } catch (error) {
       console.warn("Motion detection unavailable:", error);
+      $("motionStatus").textContent = "Motion detection error: " + error.message;
     }
-  }, 800);
+  }, 500);
 }
 
 function beginEntryCountdown() {
