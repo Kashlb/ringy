@@ -751,6 +751,31 @@ $("stopCameraButton").addEventListener("click", () => {
   if (stopCamera()) logEvent("Camera preview stopped");
 });
 
+function getMotionSensitivity() {
+  const stored = Number(data.settings?.motionSensitivity ?? 6);
+  return Number.isInteger(stored) ? Math.max(1, Math.min(10, stored)) : 6;
+}
+
+function updateMotionSensitivityUI() {
+  const slider = $("motionSensitivity");
+  if (!slider) return;
+  const value = getMotionSensitivity();
+  slider.value = String(value);
+  const label = value <= 3 ? "Low" : value <= 7 ? "Medium" : "High";
+  $("motionSensitivityValue").textContent = value + " / 10 — " + label;
+}
+
+$("motionSensitivity").addEventListener("input", event => {
+  const value = Math.max(1, Math.min(10, Number(event.target.value) || 6));
+  data.settings = data.settings || {};
+  data.settings.motionSensitivity = value;
+  saveData();
+  updateMotionSensitivityUI();
+  if (cameraStream && !armed) {
+    $("motionStatus").textContent = "Sensitivity set to " + value + " / 10 — arm Ringy to monitor.";
+  }
+});
+
 function startMotionDemo() {
   if (motionTimer) clearInterval(motionTimer);
   const canvas = document.createElement("canvas");
@@ -774,7 +799,9 @@ function startMotionDemo() {
         if (diff > 140) changed++;
       }
       previousFrame = new Uint8ClampedArray(pixels);
-      if (changed > 250) {
+      const sensitivity = getMotionSensitivity();
+      const motionThreshold = Math.round(547 - sensitivity * 47);
+      if (changed > motionThreshold) {
         $("motionStatus").textContent = "Motion detected";
         if (!motionActive && Date.now() - lastMotionTime > 5000) {
           motionActive = true;
@@ -1032,6 +1059,7 @@ document.addEventListener("visibilitychange", () => {
 });
 
 updateLoginText();
+updateMotionSensitivityUI();
 restoreExtendedSettings();
 showDashboard(false);
 $("connectionStatus").textContent = "Local browser mode";
