@@ -61,7 +61,125 @@ async function updateCloudDevice() {
     : "This device is online · monitoring is currently off.";
   await refreshCloudDevices();
 }
-async function refreshCloudDevices() {
+async 
+/* Explicitly approved, account-only WebRTC viewing and intercom. */
+let remotePeer = null, remoteTarget = "", pendingRemoteOffer = null, remoteLocalStream = null;
+let signalPollTimer = null, seenSignalIds = new Set();
+const rtcConfig = { iceServers: [{ urls: "stun:stun.l.google.com:19302" }] };
+async function sendRingySignal(to, type, payload = {}) {
+  const user = await getCloudUser();
+  if (!user) throw new Error("Sign in to your Ringy account first.");
+  const { error } = await ringyCloud.from("ringy_signals").insert({
+    user_id: user.id, from_device: RINGY_DEVICE_KEY, to_device: to,
+    signal_type: type, payload
+  });
+  if (error) throw error;
+}
+function setRemoteStatus(value) {
+  const el = $("remoteStatus");
+  if (el) el.textContent = value;
+}
+async function makePeer(target, isViewer) {
+  if (remotePeer) remotePeer.close();
+  remoteTarget = target;
+  remotePeer = new RTCPeerConnection(rtcConfig);
+  remotePeer.onicecandidate = event => {
+    if (event.candidate) sendRingySignal(remoteTarget, "ice", event.candidate.toJSON()).catch(console.warn);
+  };
+  remotePeer.ontrack = event => {
+    const video = $("remoteVideo");
+    if (video && event.streams[0]) {
+      video.srcObject = event.streams[0];
+      video.play().catch(() => setRemoteStatus("Tap the video to start playback."));
+    }
+  };
+  remotePeer.onconnectionstatechange = () => {
+    if (["failed","disconnected","closed"].includes(remotePeer?.connectionState)) setRemoteStatus("Connection ended. Check both devices are online.");
+    else if (remotePeer?.connectionState === "connected") setRemoteStatus("Connected · live video and two-way audio.");
+  };
+}
+async function requestRemoteView(target, name) {
+  if (!target || target === RINGY_DEVICE_KEY) return;
+  try {
+    await makePeer(target, true);
+    const offer = await remotePeer.createOffer({ offerToReceiveAudio: true, offerToReceiveVideo: true });
+    await remotePeer.setLocalDescription(offer);
+    await sendRingySignal(target, "offer", offer);
+    setRemoteStatus("Viewing request sent to " + name + ". The other device must approve it.");
+  } catch (error) { setRemoteStatus("Could not request viewing: " + error.message); }
+}
+async function acceptRemoteView() {
+  if (!pendingRemoteOffer) return;
+  try {
+    await makePeer(pendingRemoteOffer.from_device, false);
+    remoteLocalStream = await navigator.mediaDevices.getUserMedia({ video: true, audio: true });
+    remoteLocalStream.getTracks().forEach(track => remotePeer.addTrack(track, remoteLocalStream));
+    await remotePeer.setRemoteDescription(pendingRemoteOffer.payload);
+    const answer = await remotePeer.createAnswer();
+    await remotePeer.setLocalDescription(answer);
+    await sendRingySignal(pendingRemoteOffer.from_device, "answer", answer);
+    $("remoteIncoming").hidden = true;
+    setRemoteStatus("Sharing camera and microphone with the approved Ringy device.");
+  } catch (error) {
+    setRemoteStatus("Could not start sharing: " + error.message);
+    stopRemoteSession();
+  }
+}
+async function rejectRemoteView() {
+  if (pendingRemoteOffer) await sendRingySignal(pendingRemoteOffer.from_device, "hangup").catch(()=>{});
+  pendingRemoteOffer = null;
+  $("remoteIncoming").hidden = true;
+  setRemoteStatus("Viewing request declined.");
+}
+async function stopRemoteSession() {
+  if (remoteTarget) await sendRingySignal(remoteTarget, "hangup").catch(()=>{});
+  if (remotePeer) remotePeer.close();
+  remotePeer = null; remoteTarget = "";
+  if (remoteLocalStream) remoteLocalStream.getTracks().forEach(t=>t.stop());
+  remoteLocalStream = null;
+  $("remoteVideo").srcObject = null;
+  $("remoteIncoming").hidden = true;
+  pendingRemoteOffer = null;
+  setRemoteStatus("Not connected.");
+}
+async function pollRingySignals() {
+  if (!ringyCloud || !await getCloudUser()) return;
+  const { data: rows, error } = await ringyCloud.from("ringy_signals")
+    .select("id,from_device,to_device,signal_type,payload,created_at")
+    .eq("to_device", RINGY_DEVICE_KEY).order("created_at", { ascending: true }).limit(30);
+  if (error) { console.warn("Signal check:", error.message); return; }
+  for (const row of rows || []) {
+    if (seenSignalIds.has(row.id)) continue;
+    seenSignalIds.add(row.id);
+    try {
+      if (row.signal_type === "offer") {
+        pendingRemoteOffer = row;
+        $("remoteIncomingText").textContent = "A signed-in device wants to view this camera and use its microphone. Approve only if you recognize the device.";
+        $("remoteIncoming").hidden = false;
+        setRemoteStatus("Waiting for on-device approval.");
+      } else if (row.signal_type === "answer" && remotePeer && row.from_device === remoteTarget) {
+        await remotePeer.setRemoteDescription(row.payload);
+      } else if (row.signal_type === "ice" && remotePeer && row.from_device === remoteTarget) {
+        try { await remotePeer.addIceCandidate(row.payload); } catch (e) { console.warn(e); }
+      } else if (row.signal_type === "hangup" && remotePeer && row.from_device === remoteTarget) {
+        await stopRemoteSession();
+        setRemoteStatus("The other device ended the connection.");
+      }
+    } finally {
+      await ringyCloud.from("ringy_signals").delete().eq("id", row.id);
+    }
+  }
+}
+function startSignalPolling() {
+  if (signalPollTimer) clearInterval(signalPollTimer);
+  signalPollTimer = setInterval(() => pollRingySignals().catch(console.warn), 1200);
+  pollRingySignals().catch(console.warn);
+}
+$("remoteAcceptButton")?.addEventListener("click", acceptRemoteView);
+$("remoteDeclineButton")?.addEventListener("click", rejectRemoteView);
+$("remoteStopButton")?.addEventListener("click", stopRemoteSession);
+
+function refreshCloudDevices() {
   if (!ringyCloud) return;
   const user = await getCloudUser();
   if (!user) return;
@@ -83,8 +201,17 @@ async function refreshCloudDevices() {
     row.className = "log-entry";
     const age = Date.now() - new Date(device.last_seen).getTime();
     const online = Number.isFinite(age) && age < 90000;
-    row.textContent = device.device_name + " — " +
+    const info = document.createElement("span");
+    info.textContent = device.device_name + " — " +
       (online ? (device.is_monitoring ? "Online · monitoring" : "Online · idle") : "Last seen " + new Date(device.last_seen).toLocaleString());
+    row.appendChild(info);
+    if (online && device.device_key !== RINGY_DEVICE_KEY) {
+      const view = document.createElement("button");
+      view.type = "button"; view.className = "secondary small";
+      view.textContent = "Request live view";
+      view.addEventListener("click", () => requestRemoteView(device.device_key, device.device_name));
+      row.appendChild(view);
+    }
     list.appendChild(row);
   });
 }
@@ -103,6 +230,7 @@ async function refreshCloudAuthUI() {
   if (signedIn) {
     setCloudMessage("Ringy account connected: " + (user.email || "signed in") + ".");
     await updateCloudDevice();
+    startSignalPolling();
     if (cloudHeartbeatTimer) clearInterval(cloudHeartbeatTimer);
     cloudHeartbeatTimer = setInterval(updateCloudDevice, 30000);
   } else {
@@ -111,6 +239,9 @@ async function refreshCloudAuthUI() {
     $("cloudDeviceList").textContent = "Sign in to see linked devices.";
     if (cloudHeartbeatTimer) clearInterval(cloudHeartbeatTimer);
     cloudHeartbeatTimer = null;
+    if (signalPollTimer) clearInterval(signalPollTimer);
+    signalPollTimer = null;
+    await stopRemoteSession();
   }
 }
 $("cloudSignInButton").addEventListener("click", async () => {
@@ -1305,6 +1436,7 @@ showDashboard(false);
 refreshCloudAuthUI().catch(error => setCloudMessage("Cloud account error: " + error.message, true));
 $("connectionStatus").textContent = "Local browser mode";
 console.log("Ringy loaded.");
+startSignalPolling();
 /* Security mode selector */
 $("securityMode").addEventListener("change", event => {
   data.settings = data.settings || {};
