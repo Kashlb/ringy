@@ -64,7 +64,7 @@ async function updateCloudDevice() {
 async 
 /* Explicitly approved, account-only WebRTC viewing and intercom. */
 let remotePeer = null, remoteTarget = "", pendingRemoteOffer = null, remoteLocalStream = null;
-let signalPollTimer = null, seenSignalIds = new Set();
+let signalPollTimer = null, seenSignalIds = new Set(), queuedRemoteIce = [];
 const rtcConfig = { iceServers: [{ urls: "stun:stun.l.google.com:19302" }] };
 async function sendRingySignal(to, type, payload = {}) {
   const user = await getCloudUser();
@@ -115,6 +115,9 @@ async function acceptRemoteView() {
     remoteLocalStream = await navigator.mediaDevices.getUserMedia({ video: true, audio: true });
     remoteLocalStream.getTracks().forEach(track => remotePeer.addTrack(track, remoteLocalStream));
     await remotePeer.setRemoteDescription(pendingRemoteOffer.payload);
+    for (const candidate of queuedRemoteIce.splice(0)) {
+      try { await remotePeer.addIceCandidate(candidate); } catch (e) { console.warn(e); }
+    }
     const answer = await remotePeer.createAnswer();
     await remotePeer.setLocalDescription(answer);
     await sendRingySignal(pendingRemoteOffer.from_device, "answer", answer);
@@ -128,6 +131,7 @@ async function acceptRemoteView() {
 async function rejectRemoteView() {
   if (pendingRemoteOffer) await sendRingySignal(pendingRemoteOffer.from_device, "hangup").catch(()=>{});
   pendingRemoteOffer = null;
+  queuedRemoteIce = [];
   $("remoteIncoming").hidden = true;
   setRemoteStatus("Viewing request declined.");
 }
@@ -140,6 +144,7 @@ async function stopRemoteSession() {
   $("remoteVideo").srcObject = null;
   $("remoteIncoming").hidden = true;
   pendingRemoteOffer = null;
+  queuedRemoteIce = [];
   setRemoteStatus("Not connected.");
 }
 async function pollRingySignals() {
@@ -159,8 +164,12 @@ async function pollRingySignals() {
         setRemoteStatus("Waiting for on-device approval.");
       } else if (row.signal_type === "answer" && remotePeer && row.from_device === remoteTarget) {
         await remotePeer.setRemoteDescription(row.payload);
-      } else if (row.signal_type === "ice" && remotePeer && row.from_device === remoteTarget) {
-        try { await remotePeer.addIceCandidate(row.payload); } catch (e) { console.warn(e); }
+      } else if (row.signal_type === "ice") {
+        if (remotePeer && row.from_device === remoteTarget && remotePeer.remoteDescription) {
+          try { await remotePeer.addIceCandidate(row.payload); } catch (e) { console.warn(e); }
+        } else if (pendingRemoteOffer && row.from_device === pendingRemoteOffer.from_device) {
+          queuedRemoteIce.push(row.payload);
+        }
       } else if (row.signal_type === "hangup" && remotePeer && row.from_device === remoteTarget) {
         await stopRemoteSession();
         setRemoteStatus("The other device ended the connection.");
