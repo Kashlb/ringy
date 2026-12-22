@@ -95,13 +95,13 @@ async function refreshCloudAuthUI() {
   }
   const user = await getCloudUser();
   const signedIn = Boolean(user);
-  $("googleSignInButton").hidden = signedIn;
-  $("googleSignOutButton").hidden = !signedIn;
+  $("cloudSignInButton").hidden = signedIn;
+  $("cloudSignOutButton").hidden = !signedIn;
   $("cloudAccountStatus").textContent = signedIn
-    ? "Signed in as " + (user.email || "Google account")
-    : "Sign in with Google to link this device.";
+    ? "Signed in as " + (user.email || "Ringy account")
+    : "Sign in with your Ringy email account to link this device.";
   if (signedIn) {
-    setCloudMessage("Google account connected: " + (user.email || "signed in") + ".");
+    setCloudMessage("Ringy account connected: " + (user.email || "signed in") + ".");
     await updateCloudDevice();
     if (cloudHeartbeatTimer) clearInterval(cloudHeartbeatTimer);
     cloudHeartbeatTimer = setInterval(updateCloudDevice, 30000);
@@ -113,16 +113,38 @@ async function refreshCloudAuthUI() {
     cloudHeartbeatTimer = null;
   }
 }
-$("googleSignInButton").addEventListener("click", async () => {
+$("cloudSignInButton").addEventListener("click", async () => {
   if (!ringyCloud) return setCloudMessage("Supabase did not load. Refresh and try again.", true);
-  setCloudMessage("Opening Google sign-in…");
-  const { error } = await ringyCloud.auth.signInWithOAuth({
-    provider: "google",
-    options: { redirectTo: window.location.origin + window.location.pathname }
-  });
-  if (error) setCloudMessage("Google sign-in could not start: " + error.message, true);
+  const email = $("cloudEmail").value.trim();
+  const password = $("cloudPassword").value;
+  if (!email || !password) return setCloudMessage("Enter your email and password.", true);
+  setCloudMessage("Signing in…");
+  const { error } = await ringyCloud.auth.signInWithPassword({ email, password });
+  if (error) return setCloudMessage(error.message, true);
+  $("cloudPassword").value = "";
+  await refreshCloudAuthUI();
 });
-$("googleSignOutButton").addEventListener("click", async () => {
+$("cloudSignUpButton").addEventListener("click", async () => {
+  if (!ringyCloud) return setCloudMessage("Supabase did not load. Refresh and try again.", true);
+  const email = $("cloudEmail").value.trim();
+  const password = $("cloudPassword").value;
+  if (!email || !password) return setCloudMessage("Enter an email and password first.", true);
+  if (password.length < 6) return setCloudMessage("Use a password with at least 6 characters.", true);
+  setCloudMessage("Creating your account…");
+  const { data: result, error } = await ringyCloud.auth.signUp({
+    email, password,
+    options: { emailRedirectTo: window.location.origin + window.location.pathname }
+  });
+  if (error) return setCloudMessage(error.message, true);
+  $("cloudPassword").value = "";
+  if (result.session) {
+    setCloudMessage("Account created and signed in.");
+    await refreshCloudAuthUI();
+  } else {
+    setCloudMessage("Account created. Check your email for a confirmation link, then return here to sign in.");
+  }
+});
+$("cloudSignOutButton").addEventListener("click", async () => {
   if (!ringyCloud) return;
   const { error } = await ringyCloud.auth.signOut();
   if (error) setCloudMessage("Sign-out failed: " + error.message, true);
