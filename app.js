@@ -101,7 +101,9 @@ async function makePeer(target, isViewer) {
 async function requestRemoteView(target, name) {
   if (!target || target === RINGY_DEVICE_KEY) return;
   try {
+    remoteLocalStream = await navigator.mediaDevices.getUserMedia({ audio: true, video: false });
     await makePeer(target, true);
+    remoteLocalStream.getAudioTracks().forEach(track => remotePeer.addTrack(track, remoteLocalStream));
     const offer = await remotePeer.createOffer({ offerToReceiveAudio: true, offerToReceiveVideo: true });
     await remotePeer.setLocalDescription(offer);
     await sendRingySignal(target, "offer", offer);
