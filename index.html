@@ -33,11 +33,18 @@
       <p id="loginMessage" class="message" aria-live="polite"></p>
       <section class="account-signin">
         <h2>Ringy cloud account</h2>
-        <p class="hint">Sign in with Google to link this device to your Ringy account.</p>
-        <button id="googleSignInButton" type="button" class="secondary">Continue with Google</button>
+        <p class="hint">Use an email and password to access your Ringy account on different devices.</p>
+        <label for="cloudEmail">Email address</label>
+        <input id="cloudEmail" type="email" autocomplete="email" maxlength="254" placeholder="you@example.com">
+        <label for="cloudPassword">Password</label>
+        <input id="cloudPassword" type="password" autocomplete="current-password" minlength="6" placeholder="At least 6 characters">
+        <div class="button-row">
+          <button id="cloudSignInButton" type="button">Sign in</button>
+          <button id="cloudSignUpButton" type="button" class="secondary">Create account</button>
+        </div>
         <p id="cloudAuthStatus" class="message" aria-live="polite">Not signed in to a Ringy cloud account.</p>
       </section>
-      <p class="hint">Your local PIN and existing settings stay on this browser. Google sign-in links devices to your account.</p>
+      <p class="hint">Your local PIN and existing settings stay on this browser. Email sign-in links devices to your account.</p>
     </section>
 
     <section id="dashboard" hidden>
@@ -53,9 +60,9 @@
         <div class="welcome-row">
           <div>
             <h2>Ringy account & devices</h2>
-            <p id="cloudAccountStatus" class="hint">Sign in with Google to connect this device.</p>
+            <p id="cloudAccountStatus" class="hint">Sign in with your Ringy email account to connect this device.</p>
           </div>
-          <button id="googleSignOutButton" type="button" class="secondary small" hidden>Sign out</button>
+          <button id="cloudSignOutButton" type="button" class="secondary small" hidden>Sign out</button>
         </div>
         <p id="thisDeviceStatus" class="hint">This device is not linked to a cloud account.</p>
         <h3>Your linked devices</h3>
@@ -229,6 +236,6 @@
 
   <script defer src="https://cdn.jsdelivr.net/npm/face-api.js@0.22.2/dist/face-api.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-  <script src="app.js?v=20261221-cloud1"></script>
+  <script src="app.js?v=20261221-email1"></script>
 </body>
 </html>
