@@ -31,7 +31,13 @@
       <button id="faceLoginButton" type="button" class="secondary">Unlock with my face</button>
       <p id="faceLoginMessage" class="message" aria-live="polite"></p>
       <p id="loginMessage" class="message" aria-live="polite"></p>
-      <p class="hint">Ringy stores its settings in this browser only. Clearing browser data can erase them.</p>
+      <section class="account-signin">
+        <h2>Ringy cloud account</h2>
+        <p class="hint">Sign in with Google to link this device to your Ringy account.</p>
+        <button id="googleSignInButton" type="button" class="secondary">Continue with Google</button>
+        <p id="cloudAuthStatus" class="message" aria-live="polite">Not signed in to a Ringy cloud account.</p>
+      </section>
+      <p class="hint">Your local PIN and existing settings stay on this browser. Google sign-in links devices to your account.</p>
     </section>
 
     <section id="dashboard" hidden>
@@ -42,6 +48,20 @@
         </div>
         <button id="logoutButton" class="secondary small">Lock dashboard</button>
       </div>
+
+      <section class="panel" id="cloudDevicesPanel">
+        <div class="welcome-row">
+          <div>
+            <h2>Ringy account & devices</h2>
+            <p id="cloudAccountStatus" class="hint">Sign in with Google to connect this device.</p>
+          </div>
+          <button id="googleSignOutButton" type="button" class="secondary small" hidden>Sign out</button>
+        </div>
+        <p id="thisDeviceStatus" class="hint">This device is not linked to a cloud account.</p>
+        <h3>Your linked devices</h3>
+        <div id="cloudDeviceList" class="log">Sign in to see linked devices.</div>
+        <p class="hint">This first stage syncs account and device presence. Remote video and talk-through audio are not enabled yet.</p>
+      </section>
 
       <section class="hero panel">
         <div>
@@ -208,6 +228,7 @@
   </div>
 
   <script defer src="https://cdn.jsdelivr.net/npm/face-api.js@0.22.2/dist/face-api.min.js"></script>
-  <script src="app.js?v=20261130-9"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script src="app.js?v=20261221-cloud1"></script>
 </body>
 </html>
