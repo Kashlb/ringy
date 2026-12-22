@@ -1,5 +1,4 @@
-// Ringy - browser-only learning/demo dashboard.
-// No Firebase, accounts, cloud database, remote camera feed, or audio recording.
+// Ringy - browser-based learning/demo dashboard with optional account-linked WebRTC sharing.
 
 const $ = id => document.getElementById(id);
 
