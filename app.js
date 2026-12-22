@@ -77,6 +77,7 @@ function setRingyDeviceRole(role) {
   const panel = $("remoteIncoming");
   if (panel && role !== "streamer") panel.hidden = true;
   refreshCloudDevices().catch(console.warn);
+  if (ringyCloud) getCloudUser().then(user => { if (user) startSignalPolling(); }).catch(console.warn);
   setRemoteStatus(role === "streamer"
     ? "This device is set to stream its camera when a trusted/approved viewer connects."
     : "This device is set to receive a live view from a streaming device.");
