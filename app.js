@@ -835,6 +835,70 @@ function startMotionDemo() {
   }, 500);
 }
 
+// EmailJS browser integration. The EmailJS public key is intended for client use.
+const EMAILJS_SERVICE_ID = "service_cncplmm";
+const EMAILJS_TEMPLATE_ID = "template_ngv4abe";
+const EMAILJS_PUBLIC_KEY = "61lfPkfW5BKj4d0FP";
+
+function getAlarmEmail() {
+  return String(data.settings?.alarmEmail || "").trim();
+}
+
+async function sendAlarmEmail() {
+  const toEmail = getAlarmEmail();
+  if (!toEmail) {
+    $("alarmEmailStatus").textContent = "Add and save an email address to receive alarm alerts.";
+    return;
+  }
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(toEmail)) {
+    $("alarmEmailStatus").textContent = "The saved email address does not look valid.";
+    return;
+  }
+  $("alarmEmailStatus").textContent = "Sending alarm alert…";
+  try {
+    const response = await fetch("https://api.emailjs.com/api/v1.0/email/send", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        service_id: EMAILJS_SERVICE_ID,
+        template_id: EMAILJS_TEMPLATE_ID,
+        user_id: EMAILJS_PUBLIC_KEY,
+        template_params: {
+          to_email: toEmail,
+          name: "Ringy",
+          message: "ALERT: Your Ringy alarm has been triggered. Please check your monitored area."
+        }
+      })
+    });
+    if (!response.ok) throw new Error("Email service returned status " + response.status);
+    $("alarmEmailStatus").textContent = "Alarm email sent to " + toEmail + ".";
+    logEvent("Alarm email sent");
+  } catch (error) {
+    console.warn("Alarm email could not be sent:", error);
+    $("alarmEmailStatus").textContent = "Email could not be sent. Check EmailJS template settings and allowed origins.";
+    logEvent("Alarm email send failed");
+  }
+}
+
+$("saveAlarmEmailButton").addEventListener("click", () => {
+  const email = $("alarmEmail").value.trim();
+  if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+    $("alarmEmailStatus").textContent = "Enter a valid email address.";
+    return;
+  }
+  data.settings = data.settings || {};
+  data.settings.alarmEmail = email;
+  saveData();
+  $("alarmEmailStatus").textContent = email ? "Alarm alerts will go to " + email + "." : "Email alerts are turned off.";
+});
+
+function restoreAlarmEmailSetting() {
+  $("alarmEmail").value = getAlarmEmail();
+  $("alarmEmailStatus").textContent = getAlarmEmail()
+    ? "Saved recipient: " + getAlarmEmail()
+    : "Email alerts are not configured.";
+}
+
 function beginEntryCountdown() {
   if (!armed) return;
   // Recover the timer element if an older cached page script removed it.
@@ -888,6 +952,7 @@ function beginEntryCountdown() {
     $("entryOverlay").hidden = false;
     captureEventSnapshot("Alarm triggered");
     playDemoAlert();
+    sendAlarmEmail();
     $("motionStatus").textContent = "ALARM SET OFF — motion was detected and the entry countdown expired";
     logEvent("ALARM SET OFF — motion was detected and the entry countdown expired");
   };
@@ -1077,6 +1142,7 @@ document.addEventListener("visibilitychange", () => {
 
 updateLoginText();
 updateMotionSensitivityUI();
+restoreAlarmEmailSetting();
 restoreExtendedSettings();
 showDashboard(false);
 $("connectionStatus").textContent = "Local browser mode";
