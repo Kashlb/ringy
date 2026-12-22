@@ -2,6 +2,138 @@
 // No Firebase, accounts, cloud database, remote camera feed, or audio recording.
 
 const $ = id => document.getElementById(id);
+
+/* Ringy cloud account and device presence (first stage). */
+const RINGY_SUPABASE_URL = "https://ukfyhybynavhwkyqdcmp.supabase.co";
+const RINGY_SUPABASE_KEY = "sb_publishable_7oher-Szt_JcoW3ufQoeiQ_eUC7rcbY";
+const ringyCloud = window.supabase?.createClient
+  ? window.supabase.createClient(RINGY_SUPABASE_URL, RINGY_SUPABASE_KEY)
+  : null;
+const RINGY_DEVICE_KEY = (() => {
+  let key = localStorage.getItem("ringy_cloud_device_key");
+  if (!key) {
+    key = crypto.randomUUID();
+    localStorage.setItem("ringy_cloud_device_key", key);
+  }
+  return key;
+})();
+let cloudHeartbeatTimer = null;
+
+function setCloudMessage(text, isError = false) {
+  const el = $("cloudAuthStatus");
+  if (el) {
+    el.textContent = text;
+    el.style.color = isError ? "#ff8585" : "#9db1ff";
+  }
+}
+function getDeviceName() {
+  const ua = navigator.userAgent;
+  const kind = /iPad|Tablet/i.test(ua) ? "Tablet" : /Mobile|iPhone|Android/i.test(ua) ? "Phone" : "Computer";
+  return "Ringy " + kind;
+}
+async function getCloudUser() {
+  if (!ringyCloud) return null;
+  const { data: { user } } = await ringyCloud.auth.getUser();
+  return user || null;
+}
+async function updateCloudDevice() {
+  if (!ringyCloud) return;
+  const user = await getCloudUser();
+  if (!user) return;
+  const monitoring = Boolean(armed && cameraStream);
+  const payload = {
+    user_id: user.id,
+    device_key: RINGY_DEVICE_KEY,
+    device_name: getDeviceName(),
+    is_monitoring: monitoring,
+    last_seen: new Date().toISOString(),
+    updated_at: new Date().toISOString()
+  };
+  const { error } = await ringyCloud.from("ringy_devices")
+    .upsert(payload, { onConflict: "user_id,device_key" });
+  if (error) {
+    console.warn("Could not update Ringy device:", error);
+    $("thisDeviceStatus").textContent = "Cloud device update failed: " + error.message;
+    return;
+  }
+  $("thisDeviceStatus").textContent = monitoring
+    ? "This device is online · Ringy is armed with its camera active."
+    : "This device is online · monitoring is currently off.";
+  await refreshCloudDevices();
+}
+async function refreshCloudDevices() {
+  if (!ringyCloud) return;
+  const user = await getCloudUser();
+  if (!user) return;
+  const list = $("cloudDeviceList");
+  const { data: devices, error } = await ringyCloud.from("ringy_devices")
+    .select("device_key,device_name,is_monitoring,last_seen")
+    .order("last_seen", { ascending: false });
+  if (error) {
+    list.textContent = "Could not load devices: " + error.message;
+    return;
+  }
+  list.replaceChildren();
+  if (!devices?.length) {
+    list.textContent = "No linked devices yet.";
+    return;
+  }
+  devices.forEach(device => {
+    const row = document.createElement("div");
+    row.className = "log-entry";
+    const age = Date.now() - new Date(device.last_seen).getTime();
+    const online = Number.isFinite(age) && age < 90000;
+    row.textContent = device.device_name + " — " +
+      (online ? (device.is_monitoring ? "Online · monitoring" : "Online · idle") : "Last seen " + new Date(device.last_seen).toLocaleString());
+    list.appendChild(row);
+  });
+}
+async function refreshCloudAuthUI() {
+  if (!ringyCloud) {
+    setCloudMessage("Supabase library did not load. Refresh the page.", true);
+    return;
+  }
+  const user = await getCloudUser();
+  const signedIn = Boolean(user);
+  $("googleSignInButton").hidden = signedIn;
+  $("googleSignOutButton").hidden = !signedIn;
+  $("cloudAccountStatus").textContent = signedIn
+    ? "Signed in as " + (user.email || "Google account")
+    : "Sign in with Google to link this device.";
+  if (signedIn) {
+    setCloudMessage("Google account connected: " + (user.email || "signed in") + ".");
+    await updateCloudDevice();
+    if (cloudHeartbeatTimer) clearInterval(cloudHeartbeatTimer);
+    cloudHeartbeatTimer = setInterval(updateCloudDevice, 30000);
+  } else {
+    setCloudMessage("Not signed in to a Ringy cloud account.");
+    $("thisDeviceStatus").textContent = "This device is not linked to a cloud account.";
+    $("cloudDeviceList").textContent = "Sign in to see linked devices.";
+    if (cloudHeartbeatTimer) clearInterval(cloudHeartbeatTimer);
+    cloudHeartbeatTimer = null;
+  }
+}
+$("googleSignInButton").addEventListener("click", async () => {
+  if (!ringyCloud) return setCloudMessage("Supabase did not load. Refresh and try again.", true);
+  setCloudMessage("Opening Google sign-in…");
+  const { error } = await ringyCloud.auth.signInWithOAuth({
+    provider: "google",
+    options: { redirectTo: window.location.origin + window.location.pathname }
+  });
+  if (error) setCloudMessage("Google sign-in could not start: " + error.message, true);
+});
+$("googleSignOutButton").addEventListener("click", async () => {
+  if (!ringyCloud) return;
+  const { error } = await ringyCloud.auth.signOut();
+  if (error) setCloudMessage("Sign-out failed: " + error.message, true);
+  await refreshCloudAuthUI();
+});
+if (ringyCloud) {
+  ringyCloud.auth.onAuthStateChange(() => {
+    setTimeout(refreshCloudAuthUI, 0);
+  });
+}
+
 const STORAGE_KEY = "ringy_local_demo_v1";
 
 let data = loadData();
@@ -269,6 +401,7 @@ function setArmed(value) {
     : "Ringy is disarmed.";
   $("statusOrb").textContent = armed ? "✓" : "R";
   $("statusOrb").style.borderColor = armed ? "#40d99a" : "#718aff";
+  updateCloudDevice().catch(error => console.warn("Cloud status update failed:", error));
   if (!armed) {
     stopCountdown();
     stopAlarm();
@@ -704,6 +837,7 @@ async function startCamera() {
     $("armButton").disabled = false;
     $("armNowButton").disabled = false;
     startMotionDemo();
+    updateCloudDevice().catch(error => console.warn("Cloud status update failed:", error));
     logEvent("Camera preview started");
   } catch (error) {
     console.error("Camera error:", error);
@@ -726,6 +860,7 @@ function stopCamera() {
   motionTimer = null;
   previousFrame = null;
   $("cameraStatus").textContent = "Camera stopped";
+  updateCloudDevice().catch(error => console.warn("Cloud status update failed:", error));
   $("motionStatus").textContent = "Waiting for camera";
   return true;
 }
@@ -1145,6 +1280,7 @@ updateMotionSensitivityUI();
 restoreAlarmEmailSetting();
 restoreExtendedSettings();
 showDashboard(false);
+refreshCloudAuthUI().catch(error => setCloudMessage("Cloud account error: " + error.message, true));
 $("connectionStatus").textContent = "Local browser mode";
 console.log("Ringy loaded.");
 /* Security mode selector */
