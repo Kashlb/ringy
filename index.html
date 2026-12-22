@@ -67,7 +67,19 @@
         <p id="thisDeviceStatus" class="hint">This device is not linked to a cloud account.</p>
         <h3>Your linked devices</h3>
         <div id="cloudDeviceList" class="log">Sign in to see linked devices.</div>
-        <p class="hint">This first stage syncs account and device presence. Remote video and talk-through audio are not enabled yet.</p>
+        <section class="remote-panel">
+          <h3>Remote camera & intercom</h3>
+          <p class="hint">Choose “Request live view” beside another online device. That device must approve the request and grant camera/microphone permission before anything is shared.</p>
+          <div id="remoteIncoming" class="panel" hidden>
+            <strong>Incoming live-view request</strong>
+            <p id="remoteIncomingText"></p>
+            <div class="button-row"><button id="remoteAcceptButton" type="button">Approve & share</button><button id="remoteDeclineButton" type="button" class="secondary">Decline</button></div>
+          </div>
+          <p id="remoteStatus" class="message" aria-live="polite">Not connected.</p>
+          <video id="remoteVideo" autoplay playsinline controls></video>
+          <button id="remoteStopButton" type="button" class="secondary">End live view / intercom</button>
+          <p class="hint">Both video and audio use a direct browser connection. Keep Ringy open on both devices. The receiving device must approve each request.</p>
+        </section>
       </section>
 
       <section class="hero panel">
@@ -236,6 +248,6 @@
 
   <script defer src="https://cdn.jsdelivr.net/npm/face-api.js@0.22.2/dist/face-api.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-  <script src="app.js?v=20261221-email1"></script>
+  <script src="app.js?v=20261221-webrtc1"></script>
 </body>
 </html>
