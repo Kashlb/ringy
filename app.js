@@ -60,6 +60,37 @@ async function updateCloudDevice() {
     : "This device is online · monitoring is currently off.";
   await refreshCloudDevices();
 }
+const RINGY_ROLE_KEY = "ringy_device_role";
+let ringyDeviceRole = localStorage.getItem(RINGY_ROLE_KEY) || "";
+function setRingyDeviceRole(role) {
+  if (!["streamer", "viewer"].includes(role)) return;
+  ringyDeviceRole = role;
+  localStorage.setItem(RINGY_ROLE_KEY, role);
+  const picker = $("deviceRoleSetup");
+  if (picker) picker.hidden = true;
+  const status = $("deviceRoleStatus");
+  if (status) status.textContent = role === "streamer"
+    ? "Role: Streaming device · shares this device's camera when requested."
+    : "Role: Receiving device · requests and watches another device.";
+  const change = $("changeDeviceRoleButton");
+  if (change) change.hidden = false;
+  const panel = $("remoteIncoming");
+  if (panel && role !== "streamer") panel.hidden = true;
+  refreshCloudDevices().catch(console.warn);
+  setRemoteStatus(role === "streamer"
+    ? "This device is set to stream its camera when a trusted/approved viewer connects."
+    : "This device is set to receive a live view from a streaming device.");
+}
+function showRingyRolePicker() {
+  const picker = $("deviceRoleSetup");
+  if (picker) picker.hidden = false;
+  if ($("deviceRoleStatus")) $("deviceRoleStatus").textContent = "Choose whether this device streams or receives.";
+  if ($("changeDeviceRoleButton")) $("changeDeviceRoleButton").hidden = true;
+}
+$("chooseStreamerRole")?.addEventListener("click", () => setRingyDeviceRole("streamer"));
+$("chooseViewerRole")?.addEventListener("click", () => setRingyDeviceRole("viewer"));
+$("changeDeviceRoleButton")?.addEventListener("click", showRingyRolePicker);
+
 /* Trusted-device WebRTC viewing and intercom. */
 let remotePeer = null, remoteTarget = "", pendingRemoteOffer = null, remoteLocalStream = null;
 let signalPollTimer = null, seenSignalIds = new Set(), queuedRemoteIce = [];
@@ -97,6 +128,7 @@ async function makePeer(target, isViewer) {
   };
 }
 async function requestRemoteView(target, name) {
+  if (ringyDeviceRole !== "viewer") return setRemoteStatus("Set this device to Receiving device before requesting a live view.");
   if (!target || target === RINGY_DEVICE_KEY) return;
   try {
     remoteLocalStream = await navigator.mediaDevices.getUserMedia({ audio: true, video: false });
@@ -144,6 +176,10 @@ async function refreshTrustedDevices() {
   });
 }
 async function acceptRemoteView() {
+  if (ringyDeviceRole !== "streamer") {
+    setRemoteStatus("This device is not set up to stream. Change its role to Streaming device to share its camera.");
+    return;
+  }
   if (!pendingRemoteOffer) return;
   try {
     if ($("trustIncomingDevice")?.checked) await trustRemoteDevice(pendingRemoteOffer.from_device, pendingRemoteOffer.device_name || "Ringy device");
@@ -194,6 +230,10 @@ async function pollRingySignals() {
     seenSignalIds.add(row.id);
     try {
       if (row.signal_type === "offer") {
+        if (ringyDeviceRole !== "streamer") {
+          await sendRingySignal(row.from_device, "hangup", { reason: "This device is configured as a receiver." }).catch(()=>{});
+          continue;
+        }
         const trusted = await isTrustedRemoteDevice(row.from_device);
         pendingRemoteOffer = row;
         if (trusted) {
@@ -204,7 +244,7 @@ async function pollRingySignals() {
           $("remoteIncoming").hidden = false;
           setRemoteStatus("First-time pairing requires your approval.");
         }
-      } else if (row.signal_type === "answer" && remotePeer && row.from_device === remoteTarget) {
+      } else if (row.signal_type === "answer" && ringyDeviceRole === "viewer" && remotePeer && row.from_device === remoteTarget) {
         await remotePeer.setRemoteDescription(row.payload);
       } else if (row.signal_type === "ice") {
         if (remotePeer && row.from_device === remoteTarget && remotePeer.remoteDescription) {
@@ -256,7 +296,7 @@ async function refreshCloudDevices() {
     info.textContent = device.device_name + " — " +
       (online ? (device.is_monitoring ? "Online · monitoring" : "Online · idle") : "Last seen " + new Date(device.last_seen).toLocaleString());
     row.appendChild(info);
-    if (online && device.device_key !== RINGY_DEVICE_KEY) {
+    if (ringyDeviceRole === "viewer" && online && device.device_key !== RINGY_DEVICE_KEY) {
       const view = document.createElement("button");
       view.type = "button"; view.className = "secondary small";
       view.textContent = "Request live view";
@@ -279,9 +319,17 @@ async function refreshCloudAuthUI() {
     ? "Signed in as " + (user.email || "Ringy account")
     : "Sign in with your Ringy email account to link this device.";
   if (signedIn) {
+    if (!ringyDeviceRole) showRingyRolePicker();
+    else {
+      $("deviceRoleSetup").hidden = true;
+      $("deviceRoleStatus").textContent = ringyDeviceRole === "streamer"
+        ? "Role: Streaming device · shares this device's camera."
+        : "Role: Receiving device · requests live views.";
+      $("changeDeviceRoleButton").hidden = false;
+    }
     setCloudMessage("Ringy account connected: " + (user.email || "signed in") + ".");
     await updateCloudDevice();
-    startSignalPolling();
+    if (ringyDeviceRole) startSignalPolling();
     await refreshTrustedDevices();
     if (cloudHeartbeatTimer) clearInterval(cloudHeartbeatTimer);
     cloudHeartbeatTimer = setInterval(updateCloudDevice, 30000);
