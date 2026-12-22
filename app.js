@@ -60,8 +60,7 @@ async function updateCloudDevice() {
     : "This device is online · monitoring is currently off.";
   await refreshCloudDevices();
 }
-async 
-/* Explicitly approved, account-only WebRTC viewing and intercom. */
+/* Trusted-device WebRTC viewing and intercom. */
 let remotePeer = null, remoteTarget = "", pendingRemoteOffer = null, remoteLocalStream = null;
 let signalPollTimer = null, seenSignalIds = new Set(), queuedRemoteIce = [];
 const rtcConfig = { iceServers: [{ urls: "stun:stun.l.google.com:19302" }] };
@@ -109,9 +108,45 @@ async function requestRemoteView(target, name) {
     setRemoteStatus("Viewing request sent to " + name + ". The other device must approve it.");
   } catch (error) { setRemoteStatus("Could not request viewing: " + error.message); }
 }
+async function isTrustedRemoteDevice(deviceKey) {
+  const user = await getCloudUser();
+  if (!user) return false;
+  const { data, error } = await ringyCloud.from("ringy_trusted_devices").select("id").eq("user_id", user.id).eq("device_key", deviceKey).maybeSingle();
+  if (error) { console.warn("Trusted-device check failed:", error); return false; }
+  return Boolean(data);
+}
+async function trustRemoteDevice(deviceKey, deviceName) {
+  const user = await getCloudUser();
+  if (!user) throw new Error("Sign in before pairing devices.");
+  const { error } = await ringyCloud.from("ringy_trusted_devices").upsert({ user_id: user.id, device_key: deviceKey, device_name: deviceName || "Ringy device" }, { onConflict: "user_id,device_key" });
+  if (error) throw error;
+  await refreshTrustedDevices();
+}
+async function refreshTrustedDevices() {
+  const list = $("trustedDeviceList");
+  if (!list || !ringyCloud) return;
+  const user = await getCloudUser();
+  if (!user) { list.textContent = "Sign in to manage trusted devices."; return; }
+  const { data, error } = await ringyCloud.from("ringy_trusted_devices").select("device_key,device_name,approved_at").eq("user_id", user.id).order("approved_at", { ascending: false });
+  if (error) { list.textContent = "Could not load trusted devices: " + error.message; return; }
+  list.replaceChildren();
+  if (!data?.length) { list.textContent = "No trusted devices yet."; return; }
+  data.forEach(device => {
+    const row = document.createElement("div"); row.className = "log-entry";
+    const label = document.createElement("span"); label.textContent = device.device_name + (device.device_key === RINGY_DEVICE_KEY ? " (this device)" : ""); row.appendChild(label);
+    if (device.device_key !== RINGY_DEVICE_KEY) {
+      const revoke = document.createElement("button"); revoke.type = "button"; revoke.className = "secondary small"; revoke.textContent = "Revoke trust";
+      revoke.addEventListener("click", async () => {
+        const { error: e } = await ringyCloud.from("ringy_trusted_devices").delete().eq("user_id", user.id).eq("device_key", device.device_key);
+        if (e) setRemoteStatus("Could not revoke device: " + e.message); else { setRemoteStatus("Device trust revoked."); await refreshTrustedDevices(); }
+      }); row.appendChild(revoke);
+    } list.appendChild(row);
+  });
+}
 async function acceptRemoteView() {
   if (!pendingRemoteOffer) return;
   try {
+    if ($("trustIncomingDevice")?.checked) await trustRemoteDevice(pendingRemoteOffer.from_device, pendingRemoteOffer.device_name || "Ringy device");
     await makePeer(pendingRemoteOffer.from_device, false);
     remoteLocalStream = await navigator.mediaDevices.getUserMedia({ video: true, audio: true });
     remoteLocalStream.getTracks().forEach(track => remotePeer.addTrack(track, remoteLocalStream));
@@ -159,10 +194,16 @@ async function pollRingySignals() {
     seenSignalIds.add(row.id);
     try {
       if (row.signal_type === "offer") {
+        const trusted = await isTrustedRemoteDevice(row.from_device);
         pendingRemoteOffer = row;
-        $("remoteIncomingText").textContent = "A signed-in device wants to view this camera and use its microphone. Approve only if you recognize the device.";
-        $("remoteIncoming").hidden = false;
-        setRemoteStatus("Waiting for on-device approval.");
+        if (trusted) {
+          setRemoteStatus("Trusted device recognized. Starting the previously authorized connection.");
+          await acceptRemoteView();
+        } else {
+          $("remoteIncomingText").textContent = "A device wants to view this camera and use its microphone. Approve and optionally trust it for future connections.";
+          $("remoteIncoming").hidden = false;
+          setRemoteStatus("First-time pairing requires your approval.");
+        }
       } else if (row.signal_type === "answer" && remotePeer && row.from_device === remoteTarget) {
         await remotePeer.setRemoteDescription(row.payload);
       } else if (row.signal_type === "ice") {
@@ -241,12 +282,14 @@ async function refreshCloudAuthUI() {
     setCloudMessage("Ringy account connected: " + (user.email || "signed in") + ".");
     await updateCloudDevice();
     startSignalPolling();
+    await refreshTrustedDevices();
     if (cloudHeartbeatTimer) clearInterval(cloudHeartbeatTimer);
     cloudHeartbeatTimer = setInterval(updateCloudDevice, 30000);
   } else {
     setCloudMessage("Not signed in to a Ringy cloud account.");
     $("thisDeviceStatus").textContent = "This device is not linked to a cloud account.";
     $("cloudDeviceList").textContent = "Sign in to see linked devices.";
+    $("trustedDeviceList").textContent = "Sign in to manage trusted devices.";
     if (cloudHeartbeatTimer) clearInterval(cloudHeartbeatTimer);
     cloudHeartbeatTimer = null;
     if (signalPollTimer) clearInterval(signalPollTimer);
