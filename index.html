@@ -31,20 +31,7 @@
       <button id="faceLoginButton" type="button" class="secondary">Unlock with my face</button>
       <p id="faceLoginMessage" class="message" aria-live="polite"></p>
       <p id="loginMessage" class="message" aria-live="polite"></p>
-      <section class="account-signin">
-        <h2>Ringy cloud account</h2>
-        <p class="hint">Use an email and password to access your Ringy account on different devices.</p>
-        <label for="cloudEmail">Email address</label>
-        <input id="cloudEmail" type="email" autocomplete="email" maxlength="254" placeholder="you@example.com">
-        <label for="cloudPassword">Password</label>
-        <input id="cloudPassword" type="password" autocomplete="current-password" minlength="6" placeholder="At least 6 characters">
-        <div class="button-row">
-          <button id="cloudSignInButton" type="button">Sign in</button>
-          <button id="cloudSignUpButton" type="button" class="secondary">Create account</button>
-        </div>
-        <p id="cloudAuthStatus" class="message" aria-live="polite">Not signed in to a Ringy cloud account.</p>
-      </section>
-      <p class="hint">Your local PIN and existing settings stay on this browser. Email sign-in links devices to your account.</p>
+      <p class="hint">Your PIN and settings stay in this browser. Alarm email alerts can be sent when the local alarm activates.</p>
     </section>
 
     <section id="dashboard" hidden>
@@ -55,48 +42,6 @@
         </div>
         <button id="logoutButton" class="secondary small">Lock dashboard</button>
       </div>
-
-      <section class="panel" id="cloudDevicesPanel">
-        <div class="welcome-row">
-          <div>
-            <h2>Ringy account & devices</h2>
-            <p id="cloudAccountStatus" class="hint">Sign in with your Ringy email account to connect this device.</p>
-          </div>
-          <button id="cloudSignOutButton" type="button" class="secondary small" hidden>Sign out</button>
-        </div>
-        <p id="thisDeviceStatus" class="hint">This device is not linked to a cloud account.</p>
-        <section id="deviceRoleSetup" class="panel" hidden>
-          <h3>What is this device's job?</h3>
-          <p>Choose this device's role. You can change it later.</p>
-          <div class="button-row">
-            <button id="chooseStreamerRole" type="button">Streaming device</button>
-            <button id="chooseViewerRole" type="button" class="secondary">Receiving device</button>
-          </div>
-          <p class="hint">Streaming = this device shares its camera and microphone. Receiving = this device requests and watches another device.</p>
-        </section>
-        <div class="button-row">
-          <span id="deviceRoleStatus" class="hint">Device role not selected.</span>
-          <button id="changeDeviceRoleButton" type="button" class="secondary small" hidden>Change device role</button>
-        </div>
-        <h3>Your linked devices</h3>
-        <div id="cloudDeviceList" class="log">Sign in to see linked devices.</div>
-        <section class="remote-panel">
-          <h3>Remote camera & intercom</h3>
-          <p class="hint">Choose “Request live view” beside another online device. Pair a device once using the approval option below. After pairing, future requests from that device can connect automatically while Ringy is open and browser permissions remain available.</p>
-          <div id="remoteIncoming" class="panel" hidden>
-            <strong>Incoming live-view request</strong>
-            <p id="remoteIncomingText"></p>
-            <label><input id="trustIncomingDevice" type="checkbox" style="width:auto;margin-right:8px">Trust this device for future connections</label>
-            <div class="button-row"><button id="remoteAcceptButton" type="button">Approve & share</button><button id="remoteDeclineButton" type="button" class="secondary">Decline</button></div>
-          </div>
-          <p id="remoteStatus" class="message" aria-live="polite">Not connected.</p>
-          <video id="remoteVideo" autoplay playsinline controls></video>
-          <button id="remoteStopButton" type="button" class="secondary">End live view / intercom</button>
-          <p class="hint">Camera and microphone are active only during a live connection. Keep Ringy open on both devices. Browser permissions and device availability still apply.</p>
-          <h3>Trusted devices</h3>
-          <div id="trustedDeviceList" class="log">Sign in to manage trusted devices.</div>
-        </section>
-      </section>
 
       <section class="hero panel">
         <div>
@@ -263,7 +208,6 @@
   </div>
 
   <script defer src="https://cdn.jsdelivr.net/npm/face-api.js@0.22.2/dist/face-api.min.js"></script>
-  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-  <script src="app.js?v=20261221-role1"></script>
+  <script src="app.js?v=20261222-local-email1"></script>
 </body>
 </html>
