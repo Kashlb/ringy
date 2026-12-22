@@ -179,7 +179,7 @@ $("remoteAcceptButton")?.addEventListener("click", acceptRemoteView);
 $("remoteDeclineButton")?.addEventListener("click", rejectRemoteView);
 $("remoteStopButton")?.addEventListener("click", stopRemoteSession);
 
-function refreshCloudDevices() {
+async function refreshCloudDevices() {
   if (!ringyCloud) return;
   const user = await getCloudUser();
   if (!user) return;
