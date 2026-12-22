@@ -65,6 +65,19 @@
           <button id="cloudSignOutButton" type="button" class="secondary small" hidden>Sign out</button>
         </div>
         <p id="thisDeviceStatus" class="hint">This device is not linked to a cloud account.</p>
+        <section id="deviceRoleSetup" class="panel" hidden>
+          <h3>What is this device's job?</h3>
+          <p>Choose this device's role. You can change it later.</p>
+          <div class="button-row">
+            <button id="chooseStreamerRole" type="button">Streaming device</button>
+            <button id="chooseViewerRole" type="button" class="secondary">Receiving device</button>
+          </div>
+          <p class="hint">Streaming = this device shares its camera and microphone. Receiving = this device requests and watches another device.</p>
+        </section>
+        <div class="button-row">
+          <span id="deviceRoleStatus" class="hint">Device role not selected.</span>
+          <button id="changeDeviceRoleButton" type="button" class="secondary small" hidden>Change device role</button>
+        </div>
         <h3>Your linked devices</h3>
         <div id="cloudDeviceList" class="log">Sign in to see linked devices.</div>
         <section class="remote-panel">
@@ -251,6 +264,6 @@
 
   <script defer src="https://cdn.jsdelivr.net/npm/face-api.js@0.22.2/dist/face-api.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-  <script src="app.js?v=20261221-trusted1"></script>
+  <script src="app.js?v=20261221-role1"></script>
 </body>
 </html>
