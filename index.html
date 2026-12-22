@@ -166,6 +166,15 @@
       </section>
 
       <section class="panel">
+        <h2>Alarm email alerts</h2>
+        <label for="alarmEmail">Email address for alarm alerts</label>
+        <input id="alarmEmail" type="email" maxlength="254" autocomplete="email" placeholder="you@example.com">
+        <button id="saveAlarmEmailButton" type="button">Save alert email</button>
+        <p id="alarmEmailStatus" class="message" aria-live="polite">Email alerts are not configured.</p>
+        <p class="hint">A message is sent only when the entry countdown expires and the alarm activates. This is a demo feature, not an emergency security service.</p>
+      </section>
+
+      <section class="panel">
         <h2>Activity</h2>
         <div id="activityLog" class="log">No activity yet.</div>
         <button id="clearActivityButton" class="secondary">Clear activity</button>
